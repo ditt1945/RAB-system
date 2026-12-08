@@ -29,8 +29,16 @@ function cleanup(now) {
   for (const [key, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(key);
 }
 
-/** IP pengirim request (di belakang proxy memakai x-forwarded-for). */
+/**
+ * IP pengirim request.
+ * Entri PERTAMA x-forwarded-for diisi bebas oleh client, jadi tidak boleh dipakai untuk pembatas:
+ * cukup kirim header palsu yang berbeda di tiap request. Yang dipakai adalah entri TERAKHIR,
+ * yaitu yang ditambahkan reverse proxy kita sendiri (Vercel / Nginx / cPanel).
+ */
 export function clientIp(req) {
-  const forwarded = req.headers.get?.('x-forwarded-for') ?? req.headers?.['x-forwarded-for'];
-  return String(forwarded ?? '').split(',')[0].trim() || 'local';
+  const forwarded = String(req.headers.get?.('x-forwarded-for') ?? req.headers?.['x-forwarded-for'] ?? '')
+    .split(',')
+    .map((ip) => ip.trim())
+    .filter(Boolean);
+  return forwarded.at(-1) || 'local';
 }

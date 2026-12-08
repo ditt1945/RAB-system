@@ -1,22 +1,60 @@
 // Format angka untuk tampilan. Aman dipakai di server maupun client.
 
+/**
+ * Rp12.371.832. Sen hanya ditampilkan kalau ada (Rp85.915,50), supaya
+ * volume × harga satuan di dokumen selalu sama dengan kolom jumlah.
+ */
 export function rupiah(value) {
-  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(Number(value) || 0);
+  const n = Number(value) || 0;
+  const digits = Math.round(Math.abs(n) * 100) % 100 !== 0 ? 2 : 0;
+  return new Intl.NumberFormat('id-ID', {
+    style: 'currency',
+    currency: 'IDR',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(n);
 }
 
 export function angka(value, maxDigits = 3) {
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: maxDigits }).format(Number(value) || 0);
 }
 
+/**
+ * Teks angka yang diketik pengguna → number, atau null kalau bukan angka.
+ * Format Indonesia: koma = desimal, titik = ribuan ("1.234,5", "1.500" = 1500).
+ * Titik yang bukan pola ribuan dianggap desimal ("12.5", "0.025").
+ * Spasi diabaikan. Angka negatif tetap dikembalikan; pemanggil yang menolaknya.
+ */
+export function parseAngka(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value !== 'string') return null;
+  const t = value.replace(/\s/g, '');
+  if (!/^-?[\d.,]*\d[\d.,]*$/.test(t)) return null;
+  const thousands = /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t);
+  const normalized = t.includes(',') || thousands ? t.replace(/\./g, '').replace(',', '.') : t;
+  if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(normalized)) return null;
+  return Number(normalized);
+}
+
+/** Volume yang diketik → angka ≥ 0, atau null kalau kosong / tidak valid. */
+export function parseVolume(value) {
+  const n = parseAngka(value);
+  return n !== null && n >= 0 ? n : null;
+}
+
+// Tanggal selalu WIB: server cloud berjalan di UTC, jadi tanpa ini dokumen
+// yang dibuat pukul 00:00–07:00 WIB tercetak dengan tanggal kemarin.
+const TZ = 'Asia/Jakarta';
+
 export function tanggal(value) {
   if (!value) return '-';
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(value));
+  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric', timeZone: TZ }).format(new Date(value));
 }
 
 /** 25 Nov 2026 */
 export function tanggalPendek(value) {
   if (!value) return '-';
-  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
+  return new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ }).format(new Date(value));
 }
 
 /** "baru saja", "3 jam lalu", "2 hari lalu", lalu tanggal pendek untuk lebih dari seminggu */

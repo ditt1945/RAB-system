@@ -62,7 +62,7 @@ export function withUser(handler, { admin = false } = {}) {
 
 /**
  * Terjemahkan error Prisma yang bisa diduga menjadi balasan yang jelas, atau null.
- * P2002 = data unik bentrok, P2003 = relasi tidak cocok, P2000/P2020 = nilai melebihi ukuran kolom.
+ * P2002 = data unik bentrok, P2003 = relasi tidak cocok, P2000/P2020 = nilai melebihi ukuran kolom, P2025 = data sudah tidak ada.
  */
 export function prismaErrorResponse(error) {
   switch (error?.code) {
@@ -77,6 +77,9 @@ export function prismaErrorResponse(error) {
       return fail('Isian terlalu panjang', 422);
     case 'P2020':
       return fail('Angka terlalu besar', 422);
+    case 'P2025':
+      // Data sudah dihapus orang lain di antara pengecekan dan perubahan
+      return fail('Data tidak ditemukan', 404);
     default:
       return null;
   }

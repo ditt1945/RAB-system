@@ -44,6 +44,10 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
   const [hidden, setHidden] = useState(() => new Set()); // item yang sedang menunggu dihapus (bisa dibatalkan)
   const [expanded, setExpanded] = useState(() => new Set());
   const deleteTimers = useRef(new Map());
+  // Nilai sel yang sudah tersimpan tetapi mungkin belum terlihat di props (router.refresh() belum selesai).
+  // Tanpa ini, ubah volume lalu langsung ubah harga akan mengirim volume lama dan menimpanya kembali.
+  const savedEdits = useRef(new Map()); // itemId → { volume?, unitPrice? }
+  const bodyFor = (item, patch = {}) => itemBody(item, { ...savedEdits.current.get(item.id), ...patch });
 
   const items = groups.flatMap((g) => g.items);
   const groupNames = [...new Set([...groups.map((g) => g.name), ...catalog.map((a) => a.categoryName)])];
@@ -79,13 +83,14 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
     edit: (item) => setSheet({ type: 'edit', item }),
     addTo: (group) => setSheet({ type: 'add', group }),
     commit: async (item, patch) => {
-      const res = await api(`/api/projects/${projectId}/items/${item.id}`, { method: 'PATCH', body: itemBody(item, patch) });
+      const res = await api(`/api/projects/${projectId}/items/${item.id}`, { method: 'PATCH', body: bodyFor(item, patch) });
       if (!res.ok) return fail(res);
+      savedEdits.current.set(item.id, { ...savedEdits.current.get(item.id), ...patch });
       refresh();
       return true;
     },
     duplicate: async (item) => {
-      const res = await api(`/api/projects/${projectId}/items`, { method: 'POST', body: itemBody(item) });
+      const res = await api(`/api/projects/${projectId}/items`, { method: 'POST', body: bodyFor(item) });
       if (!res.ok) return fail(res);
       toast(`"${item.name}" diduplikat`);
       refresh();
@@ -149,6 +154,8 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       body,
     });
     if (res.ok) {
+      // Isian panel edit sekarang yang terbaru; catatan sel lama tidak boleh menimpanya
+      if (isEdit) savedEdits.current.delete(sheet.item.id);
       toast(isEdit ? 'Item diperbarui' : 'Pekerjaan ditambahkan');
       refresh();
     }

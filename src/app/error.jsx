@@ -6,7 +6,7 @@ import { TriangleAlert } from 'lucide-react';
 import { buttonClass } from '@/components/ui';
 
 // Tampil kalau halaman gagal dimuat, misalnya database (MySQL) belum dinyalakan
-export default function Error({ error, reset }) {
+export default function Error({ error, retry }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
@@ -22,7 +22,7 @@ export default function Error({ error, reset }) {
         {error?.digest && <span className="mt-1 block text-xs text-slate-500">Kode: {error.digest}</span>}
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        <button type="button" onClick={reset} className={buttonClass.primary}>
+        <button type="button" onClick={() => retry()} className={buttonClass.primary}>
           Coba lagi
         </button>
         <Link href="/dashboard" className={buttonClass.secondary}>

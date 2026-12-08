@@ -8,8 +8,8 @@ import {
   groupRabItems,
   LIMITS,
 } from '../src/lib/calculations/rab.js';
-import { terbilang } from '../src/lib/format.js';
-import { projectSchema, rabItemSchema } from '../src/lib/validation/schemas.js';
+import { parseAngka, parseVolume, rupiah, tanggal, terbilang } from '../src/lib/format.js';
+import { ahspSchema, projectSchema, rabItemSchema } from '../src/lib/validation/schemas.js';
 
 const galian = {
   overheadPercent: '10',
@@ -200,5 +200,79 @@ describe('Terbilang', () => {
     [1_250_000_000, 'Satu miliar dua ratus lima puluh juta rupiah'],
   ])('%d → %s', (value, text) => {
     expect(terbilang(value)).toBe(text);
+  });
+});
+
+describe('Input angka format Indonesia', () => {
+  it.each([
+    ['12', 12],
+    ['12 ', 12],
+    [' 12,5 ', 12.5],
+    ['1.500', 1500],
+    ['1.234,5', 1234.5],
+    ['12.5', 12.5],
+    ['0.025', 0.025],
+    ['0,025', 0.025],
+    ['1.234.567', 1234567],
+    [7, 7],
+    ['-3', -3],
+  ])('%j → %d', (text, value) => {
+    expect(parseAngka(text)).toBe(value);
+  });
+
+  it.each(['', ' ', '-', 'abc', '12a', '1,2,3', '.', ',', null, undefined, Number.NaN])('%j bukan angka', (text) => {
+    expect(parseAngka(text)).toBeNull();
+  });
+
+  it('volume negatif ditolak di client', () => {
+    expect(parseVolume('-1')).toBeNull();
+    expect(parseVolume('0')).toBe(0);
+  });
+
+  it('server membaca "1.500" sama seperti sel tabel (1500, bukan 1,5)', () => {
+    expect(rabItemSchema.parse({ ahspId: '1', volume: '1.500' }).volume).toBe(1500);
+    expect(rabItemSchema.parse({ ahspId: '1', volume: '12,5' }).volume).toBe(12.5);
+  });
+
+  it('volume kosong atau bukan angka dibalas pesan yang jelas', () => {
+    const empty = rabItemSchema.safeParse({ ahspId: '1', volume: '' });
+    const text = rabItemSchema.safeParse({ ahspId: '1', volume: 'abc' });
+    expect(empty.error.issues[0].message).toBe('Volume wajib diisi');
+    expect(text.error.issues[0].message).toBe('Volume harus angka');
+  });
+
+  it('PPN "11,5" terbaca 11,5 dan isian kosong memakai nilai bawaan', () => {
+    const base = { projectName: 'Rumah', clientName: 'Budi' };
+    expect(projectSchema.parse({ ...base, rabTaxPercent: '11,5' }).rabTaxPercent).toBe(11.5);
+    const empty = projectSchema.parse({ ...base, rabTaxPercent: '', targetMarginPercent: '', rabDiscount: '' });
+    expect([empty.rabTaxPercent, empty.targetMarginPercent, empty.rabDiscount]).toEqual([11, 0, 0]);
+    expect(projectSchema.parse(base).rabTaxPercent).toBe(11);
+  });
+
+  it('koefisien AHSP "0,025" diterima', () => {
+    const parsed = ahspSchema.safeParse({
+      code: 'X.1',
+      name: 'Uji koefisien',
+      unit: 'm2',
+      categoryId: '1',
+      overheadPercent: '10,5',
+      components: [{ resourceId: '1', coefficient: '0,025' }],
+    });
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    expect(parsed.data.components[0].coefficient).toBe(0.025);
+    expect(parsed.data.overheadPercent).toBe(10.5);
+  });
+});
+
+describe('Tampilan rupiah dan tanggal', () => {
+  it('sen hanya ditampilkan kalau ada, supaya volume × harga = jumlah', () => {
+    const nbsp = (s) => s.replace(/\u00a0/g, ' ');
+    expect(nbsp(rupiah(85915.5))).toBe('Rp 85.915,50');
+    expect(nbsp(rupiah(12371832))).toBe('Rp 12.371.832');
+    expect(nbsp(rupiah(0))).toBe('Rp 0');
+  });
+
+  it('tanggal memakai WIB (01.00 WIB tetap tanggal yang sama)', () => {
+    expect(tanggal('2026-12-07T18:30:00Z')).toBe('8 Desember 2026');
   });
 });

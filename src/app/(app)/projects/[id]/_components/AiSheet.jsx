@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { History, Loader2, Package, Sparkles } from 'lucide-react';
 import { api } from '@/lib/client';
-import { angka, rupiah, tanggal } from '@/lib/format';
+import { angka, parseVolume, rupiah, tanggal } from '@/lib/format';
 import { calculateMaterialNeeds, calculateRabItemSubtotal } from '@/lib/calculations/rab';
 import { Alert, buttonClass, inputClass } from '@/components/ui';
 import { Sheet } from '@/components/overlay';
@@ -46,10 +46,12 @@ export default function AiSheet({ open, onClose, projectId, hasCatalog, projectD
   };
 
   const picked = result ? result.items.filter((s) => choices[s.ahspId]?.checked) : [];
-  const pickedTotal = picked.reduce((sum, s) => sum + calculateRabItemSubtotal(String(choices[s.ahspId].volume || 0).replace(',', '.'), s.unitPrice), 0);
+  // Volume yang belum valid dihitung 0 untuk pratinjau; saat disimpan ditolak (lihat accept)
+  const volumeOf = (s) => parseVolume(choices[s.ahspId]?.volume ?? '') ?? 0;
+  const pickedTotal = picked.reduce((sum, s) => sum + calculateRabItemSubtotal(volumeOf(s), s.unitPrice), 0);
   const materials = calculateMaterialNeeds(
     picked.map((s) => ({
-      volume: String(choices[s.ahspId]?.volume || 0).replace(',', '.'),
+      volume: volumeOf(s),
       components: (s.materials ?? []).map((m) => ({
         coefficient: m.coefficient,
         resource: { id: m.resourceId, code: m.code, name: m.name, unit: m.unit, unitPrice: m.unitPrice, type: 'bahan' },
@@ -58,8 +60,10 @@ export default function AiSheet({ open, onClose, projectId, hasCatalog, projectD
   );
 
   const accept = async () => {
-    const items = picked.map((s) => ({ ahspId: s.ahspId, volume: String(choices[s.ahspId].volume).replace(',', '.') }));
-    if (items.length === 0) return setError('Centang minimal satu saran');
+    if (picked.length === 0) return setError('Centang minimal satu saran');
+    const invalid = picked.find((s) => !(parseVolume(String(choices[s.ahspId].volume ?? '')) > 0));
+    if (invalid) return setError(`Volume "${invalid.name}" harus angka lebih dari 0`);
+    const items = picked.map((s) => ({ ahspId: s.ahspId, volume: volumeOf(s) }));
     setAccepting(true);
     setError(null);
     const res = await api(`/api/projects/${projectId}/ai/accept`, { method: 'POST', body: { requestId: result.requestId, items } });
@@ -202,7 +206,7 @@ export default function AiSheet({ open, onClose, projectId, hasCatalog, projectD
                             <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center text-xs text-slate-500">{s.unit}</span>
                           </div>
                           <span className="w-28 text-right text-sm tabular-nums text-slate-800">
-                            {rupiah(calculateRabItemSubtotal(String(choice.volume || 0).replace(',', '.'), s.unitPrice))}
+                            {rupiah(calculateRabItemSubtotal(volumeOf(s), s.unitPrice))}
                           </span>
                         </div>
                       </li>

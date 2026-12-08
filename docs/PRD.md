@@ -49,7 +49,7 @@ Kode **F** dipetakan ke 5 fitur di spesifikasi UKK.
 |---|---|
 | F0.1 | Register: nama, email unik, password minimal 8 karakter (di-hash dengan bcrypt). |
 | F0.2 | Login dengan email + password (NextAuth Credentials, session JWT). Logout. |
-| F0.3 | Halaman `/dashboard`, `/projects/*`, `/ahsp/*`, `/profile`, dan `/company-settings` wajib login (`proxy.js`). Semua API mengecek session dan mengembalikan 401 jika belum login. |
+| F0.3 | Halaman `/dashboard`, `/projects/*`, `/ahsp/*`, `/profile`, dan `/company-settings` wajib login (`src/proxy.js`). Semua API mengecek session dan mengembalikan 401 jika belum login. |
 | F0.4 | Pengaturan perusahaan (nama, alamat, telepon, email, URL logo `https://`) dipakai sebagai kop preview dan PDF. Form kosong sampai diisi pengguna. |
 
 ### F1. Manajemen proyek dan data pekerjaan konstruksi (UKK #1)
@@ -70,7 +70,7 @@ Kode **F** dipetakan ke 5 fitur di spesifikasi UKK.
 |---|---|
 | F2.1 | **Sumber daya**: kode, nama, jenis (`upah`, `bahan`, `alat`), satuan, harga satuan, sumber harga, tanggal berlaku. Contoh: `L.01 Pekerja, OH, Rp120.000`. |
 | F2.2 | **Kategori pekerjaan** (halaman `/ahsp/categories`): kode, nama, urutan. Contoh: `A Pekerjaan Persiapan`, `B Pekerjaan Tanah`. Kategori yang masih dipakai AHSP tidak bisa dihapus. |
-| F2.3 | **Analisa pekerjaan (AHSP)**: kode, nama, satuan, kategori, overhead & profit (%). Contoh: `A.2.3.1.1 Galian 1 m³ tanah biasa`. |
+| F2.3 | **Analisa pekerjaan (AHSP)**: kode, nama, satuan, kategori, overhead & profit (%). Contoh: `A.2.3.1.1 Galian 1 m³ tanah biasa`. AHSP yang sudah dipakai item RAB tidak bisa dihapus, cukup dinonaktifkan supaya tidak muncul di katalog. |
 | F2.4 | **Komponen AHSP**: daftar sumber daya beserta koefisiennya. Contoh: Pekerja 0,750 OH; Mandor 0,025 OH. |
 | F2.5 | Harga satuan pekerjaan (HSP) dihitung otomatis: `HSP = Σ(koefisien × harga sumber daya) × (1 + overhead% / 100)`. Kalau harga sumber daya berubah, HSP ikut berubah. |
 | F2.6 | Halaman detail AHSP menampilkan rincian per jenis (upah, bahan, alat), jumlah per jenis, overhead, dan HSP. |

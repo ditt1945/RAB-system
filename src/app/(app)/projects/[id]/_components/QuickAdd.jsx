@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
 import { calculateRabItemSubtotal } from '@/lib/calculations/rab';
-import { rupiah } from '@/lib/format';
+import { parseVolume, rupiah } from '@/lib/format';
 import { buttonClass, inputClass } from '@/components/ui';
 
 /**
@@ -30,7 +30,8 @@ export default function QuickAdd({ catalog, onAdd }) {
   useEffect(() => {
     const onKey = (e) => {
       const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-      if (e.key === '/' && !typing) {
+      const dialogOpen = Boolean(document.querySelector('[aria-modal="true"]'));
+      if (e.key === '/' && !typing && !dialogOpen) {
         e.preventDefault();
         searchRef.current?.focus();
       }
@@ -58,9 +59,10 @@ export default function QuickAdd({ catalog, onAdd }) {
   };
 
   const add = async () => {
-    if (!selected || volume.trim() === '' || saving) return;
+    const vol = parseVolume(volume);
+    if (!selected || vol === null || saving) return;
     setSaving(true);
-    const ok = await onAdd({ ahspId: selected.id, volume: volume.replace(',', '.') });
+    const ok = await onAdd({ ahspId: selected.id, volume: vol });
     setSaving(false);
     if (ok) reset();
   };
@@ -92,9 +94,9 @@ export default function QuickAdd({ catalog, onAdd }) {
             <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-slate-500">{selected.unit}</span>
           </div>
           <span className="hidden w-32 text-right text-sm font-medium tabular-nums text-navy-900 sm:block">
-            {volume ? rupiah(calculateRabItemSubtotal(volume.replace(',', '.'), selected.unitPrice)) : '–'}
+            {parseVolume(volume) !== null ? rupiah(calculateRabItemSubtotal(parseVolume(volume), selected.unitPrice)) : '–'}
           </span>
-          <button type="button" onClick={add} disabled={saving || !volume.trim()} className={buttonClass.primary}>
+          <button type="button" onClick={add} disabled={saving || parseVolume(volume) === null} className={buttonClass.primary}>
             <Plus className="h-4 w-4" /> {saving ? 'Menambah…' : 'Tambah'}
           </button>
           <button type="button" onClick={reset} className={buttonClass.ghost} aria-label="Batal">

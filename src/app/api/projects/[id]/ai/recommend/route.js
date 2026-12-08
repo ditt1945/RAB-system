@@ -3,7 +3,7 @@ import { fail, ok, parseId, readJson, serialize, validationFailed, withUser } fr
 import { findOwnedProject, loadAhspMaterials } from '@/lib/rab-data';
 import { listAhsp } from '@/lib/ahsp';
 import { AiBusyError, AiConfigError, requestAhspSuggestions } from '@/lib/ai/gemini';
-import { clientIp, hit } from '@/lib/rate-limit';
+import { hit } from '@/lib/rate-limit';
 import { aiRecommendSchema } from '@/lib/validation/schemas';
 
 // Riwayat 5 permintaan AI terakhir di proyek ini (tanpa pesan error mentah dari layanan AI)
@@ -25,7 +25,7 @@ export const POST = withUser(async (req, { params }, user) => {
   if (!project) return fail('Proyek tidak ditemukan', 404);
 
   // Batasi biaya API: maksimal 20 permintaan AI per jam per pengguna
-  if (!hit(`ai:${user.id}:${clientIp(req)}`, { limit: 20, windowMs: 60 * 60 * 1000 })) {
+  if (!hit(`ai:${user.id}`, { limit: 20, windowMs: 60 * 60 * 1000 })) {
     return fail('Batas permintaan AI tercapai (20 per jam). Coba lagi nanti.', 429);
   }
 

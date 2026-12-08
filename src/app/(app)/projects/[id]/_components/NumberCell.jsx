@@ -2,15 +2,11 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
-import { angka } from '@/lib/format';
+import { angka, parseAngka } from '@/lib/format';
 
 const toNumber = (text) => {
-  // Format Indonesia: koma = desimal, titik = ribuan ("1.234,5", "150.000").
-  // Titik tanpa pola ribuan dianggap desimal ("12.5").
-  const t = String(text).trim();
-  const normalized = t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t;
-  const n = Number(normalized);
-  return t !== '' && Number.isFinite(n) && n >= 0 ? n : null;
+  const n = parseAngka(text);
+  return n !== null && n >= 0 ? n : null;
 };
 
 /**

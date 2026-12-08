@@ -96,7 +96,8 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
     const drawSpanRow = (label, value, { bold = false, fill = null, repeatHeader = true } = {}) => {
       doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
       const labelWidth = TABLE_WIDTH - COLUMNS.at(-1).width;
-      const height = doc.heightOfString(label, { width: labelWidth - PAD * 2 }) + PAD * 2;
+      const height =
+        Math.max(doc.heightOfString(label, { width: labelWidth - PAD * 2 }), doc.heightOfString(value, { width: COLUMNS.at(-1).width - PAD * 2 })) + PAD * 2;
       if (doc.y + height > bottom()) {
         doc.addPage();
         if (repeatHeader) drawHeader();

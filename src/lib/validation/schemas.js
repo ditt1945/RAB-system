@@ -2,6 +2,7 @@
 // Batas angka disamakan dengan ukuran kolom database supaya input besar dibalas 422, bukan error 500.
 import { z } from 'zod';
 import { LIMITS, roundMoney, roundVolume } from '@/lib/calculations/rab';
+import { parseAngka } from '@/lib/format';
 
 /** String opsional: "" / spasi → null */
 const optionalText = (max = 255) =>
@@ -18,14 +19,27 @@ const optionalDate = z.preprocess(
 // BigInt MySQL maksimal 19 digit; dibatasi 18 digit supaya tidak pernah melewati batas.
 const idString = z.union([z.string(), z.number()]).transform(String).pipe(z.string().regex(/^\d{1,18}$/, 'ID tidak valid'));
 
-const number = (label) => z.coerce.number({ message: `${label} harus angka` }).refine(Number.isFinite, `${label} harus angka`);
-const rupiah = (label) =>
-  number(label)
-    .min(0, `${label} tidak boleh negatif`)
-    .max(LIMITS.price, `${label} terlalu besar`)
-    .transform(roundMoney);
-const percent = (label) => number(label).min(0, `${label} minimal 0`).max(100, `${label} maksimal 100`);
-const volume = number('Volume').min(0, 'Volume tidak boleh negatif').max(LIMITS.volume, 'Volume terlalu besar').transform(roundVolume);
+// Angka dibaca dengan aturan yang sama seperti di form ("11,5", "1.500" = 1500).
+// Isian kosong memakai `ifEmpty` (nilai bawaan kolom); tanpa `ifEmpty` dibalas "wajib diisi".
+// `rules` memasang batas (min/max/transform) pada angka hasil baca.
+const number = (label, { ifEmpty, rules = (n) => n } = {}) =>
+  z.preprocess(
+    (v) => {
+      if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return ifEmpty;
+      return parseAngka(v) ?? Number.NaN;
+    },
+    rules(z.number({ error: (issue) => (issue.input === undefined ? `${label} wajib diisi` : `${label} harus angka`) })),
+  );
+const rupiah = (label, ifEmpty) =>
+  number(label, {
+    ifEmpty,
+    rules: (n) => n.min(0, `${label} tidak boleh negatif`).max(LIMITS.price, `${label} terlalu besar`).transform(roundMoney),
+  });
+const percent = (label, ifEmpty) =>
+  number(label, { ifEmpty, rules: (n) => n.min(0, `${label} minimal 0`).max(100, `${label} maksimal 100`) });
+const volume = number('Volume', {
+  rules: (n) => n.min(0, 'Volume tidak boleh negatif').max(LIMITS.volume, 'Volume terlalu besar').transform(roundVolume),
+});
 
 const email = z.string().trim().toLowerCase().email('Format email tidak valid').max(255, 'Email maksimal 255 karakter');
 // bcrypt hanya membaca 72 byte pertama, jadi batasnya dihitung dalam byte, bukan karakter
@@ -83,10 +97,10 @@ export const projectSchema = z
     startDate: optionalDate,
     endDate: optionalDate,
     status: z.enum(['planning', 'progress', 'completed', 'cancelled']).default('planning'),
-    rabDiscount: rupiah('Diskon').default(0),
-    rabServiceFee: rupiah('Biaya jasa').default(0),
-    targetMarginPercent: percent('Margin').default(0),
-    rabTaxPercent: percent('PPN').default(11),
+    rabDiscount: rupiah('Diskon', 0),
+    rabServiceFee: rupiah('Biaya jasa', 0),
+    targetMarginPercent: percent('Margin', 0),
+    rabTaxPercent: percent('PPN', 11),
   })
   .refine((v) => !v.startDate || !v.endDate || v.endDate >= v.startDate, {
     message: 'Tanggal selesai tidak boleh sebelum tanggal mulai',
@@ -136,14 +150,16 @@ export const ahspSchema = z.object({
   name: z.string().trim().min(3, 'Nama pekerjaan minimal 3 karakter').max(255),
   unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50),
   categoryId: idString,
-  overheadPercent: percent('Overhead').default(10),
+  overheadPercent: percent('Overhead', 10),
   description: optionalText(5000),
   isActive: z.boolean().default(true),
   components: z
     .array(
       z.object({
         resourceId: idString,
-        coefficient: number('Koefisien').positive('Koefisien harus lebih dari 0').max(LIMITS.coefficient, 'Koefisien terlalu besar'),
+        coefficient: number('Koefisien', {
+          rules: (n) => n.positive('Koefisien harus lebih dari 0').max(LIMITS.coefficient, 'Koefisien terlalu besar'),
+        }),
       }),
     )
     .min(1, 'Minimal satu komponen upah/bahan/alat')
@@ -160,5 +176,6 @@ export const aiAcceptSchema = z.object({
   items: z
     .array(z.object({ ahspId: idString, volume }))
     .min(1, 'Pilih minimal satu saran')
-    .max(100),
+    .max(100)
+    .refine((items) => new Set(items.map((i) => i.ahspId)).size === items.length, 'Saran yang sama terpilih dua kali'),
 });

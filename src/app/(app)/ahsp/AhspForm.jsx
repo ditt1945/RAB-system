@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from '@/lib/client';
 import { calculateAhspPrice } from '@/lib/calculations/rab';
-import { rupiah, RESOURCE_TYPE_LABEL } from '@/lib/format';
+import { parseAngka, rupiah, RESOURCE_TYPE_LABEL } from '@/lib/format';
 import { Alert, buttonClass, Card, Field, inputClass } from '@/components/ui';
 
 /**
@@ -35,10 +35,10 @@ export default function AhspForm({ categories, resources, ahsp, onDone, onCancel
   const preview = useMemo(
     () =>
       calculateAhspPrice({
-        overheadPercent: form.overheadPercent,
+        overheadPercent: Math.max(0, parseAngka(form.overheadPercent) ?? 0),
         components: components
-          .filter((c) => resourceById.has(c.resourceId) && Number(c.coefficient) > 0)
-          .map((c) => ({ coefficient: c.coefficient, resource: resourceById.get(c.resourceId) })),
+          .filter((c) => resourceById.has(c.resourceId) && parseAngka(c.coefficient) > 0)
+          .map((c) => ({ coefficient: parseAngka(c.coefficient), resource: resourceById.get(c.resourceId) })),
       }),
     [components, form.overheadPercent, resourceById],
   );
@@ -104,7 +104,7 @@ export default function AhspForm({ categories, resources, ahsp, onDone, onCancel
             </select>
           </Field>
           <Field label="Overhead & keuntungan (%)" error={errors.overheadPercent} hint="Permen PUPR: maks. 15%">
-            <input type="number" min={0} max={100} step={0.5} className={inputClass} value={form.overheadPercent} onChange={set('overheadPercent')} />
+            <input type="text" inputMode="decimal" className={inputClass} value={form.overheadPercent} onChange={set('overheadPercent')} />
           </Field>
           <label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700">
             <input type="checkbox" checked={form.isActive} onChange={set('isActive')} className="accent-brand-600" /> Aktif (muncul di katalog)
@@ -136,9 +136,8 @@ export default function AhspForm({ categories, resources, ahsp, onDone, onCancel
                   ))}
                 </select>
                 <input
-                  type="number"
-                  min={0}
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
                   className={`${inputClass} text-right`}
                   value={c.coefficient}
                   onChange={(e) => setComponent(index, { coefficient: e.target.value })}
@@ -146,7 +145,7 @@ export default function AhspForm({ categories, resources, ahsp, onDone, onCancel
                   aria-label="Koefisien"
                 />
                 <span className="hidden text-right text-xs tabular-nums text-slate-600 sm:block">
-                  {resource && c.coefficient ? `${resource.unit} → ${rupiah(Number(c.coefficient) * resource.unitPrice)}` : ''}
+                  {resource && parseAngka(c.coefficient) > 0 ? `${resource.unit} → ${rupiah(parseAngka(c.coefficient) * resource.unitPrice)}` : ''}
                 </span>
                 <button
                   type="button"

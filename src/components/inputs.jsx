@@ -53,11 +53,15 @@ export function MoneyInput({ value, onChange, className = '', decimals = 2, ...p
   );
 }
 
-/** Input angka dengan akhiran satuan, mis. "%" atau "m³". */
+/**
+ * Input angka dengan akhiran satuan, mis. "%" atau "m³".
+ * Sengaja input teks: type="number" mengosongkan "11,5" di browser berbahasa Inggris.
+ * Server membaca koma maupun titik desimal.
+ */
 export function SuffixInput({ suffix, className = '', ...props }) {
   return (
     <div className="relative">
-      <input type="number" inputMode="decimal" step="any" {...props} className={`${inputClass} pr-10 text-right tabular-nums ${className}`} />
+      <input type="text" inputMode="decimal" autoComplete="off" {...props} className={`${inputClass} pr-10 text-right tabular-nums ${className}`} />
       <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">{suffix}</span>
     </div>
   );

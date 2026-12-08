@@ -41,11 +41,16 @@ export const PUT = withUser(
   { admin: true },
 );
 
-// Item RAB yang memakai AHSP ini tetap ada (harga snapshot), hanya tautannya dilepas.
+// AHSP yang masih dipakai item RAB tidak boleh dihapus: item akan kehilangan rincian
+// material, komposisi biaya, dan tombol perbarui harga. Sama seperti bahan/upah/alat.
 export const DELETE = withUser(
   async (_req, { params }) => {
     const id = parseId(params.id);
-    if (!id || !(await prisma.ahsp.findUnique({ where: { id } }))) return fail(NOT_FOUND, 404);
+    const ahsp = id && (await prisma.ahsp.findUnique({ where: { id }, include: { _count: { select: { rabItems: true } } } }));
+    if (!ahsp) return fail(NOT_FOUND, 404);
+    if (ahsp._count.rabItems > 0) {
+      return fail(`Masih dipakai di ${ahsp._count.rabItems} item RAB. Nonaktifkan saja supaya tidak muncul di katalog.`, 409);
+    }
 
     await prisma.ahsp.delete({ where: { id } });
     return ok({ message: 'AHSP berhasil dihapus' });

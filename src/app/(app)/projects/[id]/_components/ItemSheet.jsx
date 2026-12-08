@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import { calculateRabItemSubtotal } from '@/lib/calculations/rab';
-import { rupiah } from '@/lib/format';
+import { parseVolume, rupiah } from '@/lib/format';
 import { Alert, buttonClass, Field, inputClass } from '@/components/ui';
 import { MoneyInput } from '@/components/inputs';
 import { Sheet } from '@/components/overlay';
@@ -57,7 +57,8 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
   const isAhsp = isEdit ? Boolean(item.ahspId) : tab === 'ahsp';
   const unitPrice = isEdit ? (item.ahspId ? item.unitPrice : manual.unitPrice) : isAhsp ? selected?.unitPrice : manual.unitPrice;
   const unit = isEdit ? (item.ahspId ? item.unit : manual.unit) : isAhsp ? selected?.unit : manual.unit;
-  const preview = volume !== '' && unitPrice !== '' && unitPrice != null ? calculateRabItemSubtotal(volume.replace(',', '.'), unitPrice) : null;
+  const parsedVolume = parseVolume(volume);
+  const preview = parsedVolume !== null && unitPrice !== '' && unitPrice != null ? calculateRabItemSubtotal(parsedVolume, unitPrice) : null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -75,7 +76,9 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
     setError(null);
     setErrors({});
     if (!isEdit && isAhsp && !selected) return setError('Pilih pekerjaan dari katalog dulu');
-    const vol = volume.replace(',', '.');
+    if (volume.trim() === '') return setErrors({ volume: ['Volume wajib diisi'] });
+    const vol = parsedVolume;
+    if (vol === null) return setErrors({ volume: ['Volume harus angka, mis. 12,5'] });
     const body = isEdit
       ? { ahspId: item.ahspId, volume: vol, groupName, ...(item.ahspId ? {} : manual) }
       : isAhsp

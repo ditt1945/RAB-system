@@ -17,7 +17,7 @@ export default function DeleteAhspButton({ id, name }) {
   const handleDelete = async () => {
     const yes = await confirm({
       title: `Hapus AHSP "${name}"?`,
-      message: 'Item RAB yang sudah memakai AHSP ini tetap ada dengan harga lamanya, tetapi berubah menjadi item manual.',
+      message: 'AHSP yang sudah dipakai di RAB tidak bisa dihapus; nonaktifkan saja supaya tidak muncul di katalog.',
     });
     if (!yes) return;
     setBusy(true);

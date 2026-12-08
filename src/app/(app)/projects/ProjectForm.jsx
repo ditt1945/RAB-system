@@ -140,10 +140,10 @@ export default function ProjectForm({ project, onDone, onCancel, inModal = false
               <MoneyInput value={form.rabServiceFee} onChange={setValue('rabServiceFee')} />
             </Field>
             <Field label="Margin tambahan" error={errors.targetMarginPercent}>
-              <SuffixInput suffix="%" min={0} max={100} value={form.targetMarginPercent} onChange={set('targetMarginPercent')} />
+              <SuffixInput suffix="%" value={form.targetMarginPercent} onChange={set('targetMarginPercent')} />
             </Field>
             <Field label="PPN" error={errors.rabTaxPercent} hint="Jasa konstruksi umumnya 11%">
-              <SuffixInput suffix="%" min={0} max={100} value={form.rabTaxPercent} onChange={set('rabTaxPercent')} />
+              <SuffixInput suffix="%" value={form.rabTaxPercent} onChange={set('rabTaxPercent')} />
             </Field>
           </div>
         </div>
