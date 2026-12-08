@@ -11,7 +11,7 @@ Aplikasi web untuk merencanakan dan menghitung **Rencana Anggaran Biaya (RAB)** 
 | Database | MySQL / MariaDB (Prisma ORM) |
 | Target pengguna | UMKM / Pengusaha, Karyawan / Perusahaan |
 
-Dokumen: [Laporan uji](docs/audit/LAPORAN-UJI-2026-11-25.md) · [PRD](docs/PRD.md) · [Flowchart](docs/FLOWCHART.md) · [Audit 20 Nov](docs/audit/AUDIT-2026-11-20.md) · [Audit 23 Nov](docs/audit/AUDIT-2026-11-23.md) · [Audit UI/UX 25 Nov](docs/audit/UIUX-AUDIT-2026-11-25.md)
+Dokumen: [Laporan uji](docs/audit/LAPORAN-UJI-2026-11-25.md) · [PRD](docs/PRD.md) · [Flowchart](docs/FLOWCHART.md) · [Audit 20 Nov](docs/audit/AUDIT-2026-11-20.md) · [Audit 23 Nov](docs/audit/AUDIT-2026-11-23.md) · [Audit UI/UX 25 Nov](docs/audit/UIUX-AUDIT-2026-11-25.md) · [Audit 8 Des](docs/audit/AUDIT-2026-12-08.md)
 
 ## Fitur (sesuai spesifikasi UKK)
 
