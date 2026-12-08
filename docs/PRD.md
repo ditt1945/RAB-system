@@ -6,10 +6,10 @@
 | Penyusun | Radittya Vitsava Darma, XII RPL 2 |
 | Jenis | Sistem Website (UKK) |
 | Bidang | Konstruksi & Properti |
-| Versi | 2.2 (v2.0: 20 November 2026; menggantikan `docs/_old/PRD-v1-2026-11-09.md`) |
+| Versi | 2.2 (v2.0: 20 November 2026; menggantikan `docs/arsip/PRD-v1-2026-11-09.md`) |
 | Tanggal | 25 November 2026 |
 | Stack | JavaScript, Next.js 16 (App Router), Prisma 7, MySQL/MariaDB, NextAuth, Gemini API, PDFKit |
-| Dokumen terkait | `docs/FLOWCHART.md`, `docs/AUDIT-2026-11-20.md`, `docs/AUDIT-2026-11-23.md`, `docs/UIUX-AUDIT-2026-11-25.md` |
+| Dokumen terkait | `docs/FLOWCHART.md`, `docs/audit/AUDIT-2026-11-20.md`, `docs/audit/AUDIT-2026-11-23.md`, `docs/audit/UIUX-AUDIT-2026-11-25.md` |
 
 ---
 

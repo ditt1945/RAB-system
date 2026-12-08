@@ -5,8 +5,8 @@ import { prisma } from '@/lib/prisma';
 import { loadProjectRab } from '@/lib/rab-data';
 import { listAhsp } from '@/lib/ahsp';
 import { RAB_TEMPLATES } from '@/lib/templates';
-import RabWorkspace from './RabWorkspace';
-import MaterialNeeds from './MaterialNeeds';
+import RabWorkspace from './_components/RabWorkspace';
+import MaterialNeeds from './_components/MaterialNeeds';
 
 export const metadata = { title: 'Susun RAB - Sistem RAB Kontraktor' };
 

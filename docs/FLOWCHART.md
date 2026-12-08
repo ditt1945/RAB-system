@@ -1,6 +1,6 @@
 # Flowchart: Sistem RAB Kontraktor
 
-Versi 2.3, 25 November 2026 (v2.0: 20 November 2026). Mengikuti `docs/PRD.md` v2.0. Versi lama ada di `docs/_old/FLOWCHART-v1.md`.
+Versi 2.3, 25 November 2026 (v2.0: 20 November 2026). Mengikuti `docs/PRD.md` v2.0. Versi lama ada di `docs/arsip/FLOWCHART-v1.md`.
 
 Sintaks Mermaid. Bisa dirender di VS Code (extension "Markdown Preview Mermaid Support"), GitHub, atau https://mermaid.live.
 
