@@ -220,6 +220,8 @@ export default async function PreviewPage({ params, searchParams }) {
               <h2 className="text-center text-sm font-bold">LAMPIRAN: PERKIRAAN KEBUTUHAN MATERIAL</h2>
               <p className="mb-3 text-center text-[11px] text-slate-600">
                 Dihitung dari koefisien bahan AHSP × volume pekerjaan (item manual tidak termasuk). Harga bahan sesuai master harga saat ini.
+                {materials.staleCount > 0 &&
+                  ` Catatan: ${materials.staleCount} item RAB masih memakai harga AHSP lama, jadi total lampiran bisa berbeda dari porsi bahan di RAB.`}
               </p>
               <table className="w-full border-collapse">
                 <thead className="bg-slate-200">

@@ -115,6 +115,8 @@ export default function QuickAdd({ catalog, onAdd }) {
         role="combobox"
         aria-expanded={open}
         aria-controls="quick-add-list"
+        aria-autocomplete="list"
+        aria-activedescendant={open && results[active] ? `quick-add-${results[active].id}` : undefined}
         aria-label="Cari pekerjaan AHSP untuk ditambahkan"
         placeholder="Tambah pekerjaan: ketik nama atau kode AHSP…"
         value={query}
@@ -146,23 +148,26 @@ export default function QuickAdd({ catalog, onAdd }) {
         <ul id="quick-add-list" role="listbox" className="absolute inset-x-0 top-full z-30 mt-1 max-h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
           {results.length === 0 && <li className="px-3 py-3 text-sm text-slate-500">Tidak ada AHSP yang cocok. Pakai “Item manual” untuk pekerjaan di luar katalog.</li>}
           {results.map((a, i) => (
-            <li key={a.id} role="option" aria-selected={i === active}>
-              <button
-                type="button"
-                onMouseEnter={() => setActive(i)}
-                onClick={() => choose(a)}
-                className={`flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm ${i === active ? 'bg-brand-50' : ''}`}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-slate-900">{a.name}</span>
-                  <span className="text-xs text-slate-500">
-                    {a.code} · {a.categoryName}
-                  </span>
+            // Opsi dipilih lewat panah + Enter di kolom cari (fokus tetap di kolom), atau diklik
+            <li
+              key={a.id}
+              id={`quick-add-${a.id}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseEnter={() => setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(a)}
+              className={`flex w-full cursor-pointer items-center justify-between gap-3 px-3 py-2 text-left text-sm ${i === active ? 'bg-brand-50' : ''}`}
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-slate-900">{a.name}</span>
+                <span className="text-xs text-slate-500">
+                  {a.code} · {a.categoryName}
                 </span>
-                <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-700">
-                  {rupiah(a.unitPrice)}/{a.unit}
-                </span>
-              </button>
+              </span>
+              <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-700">
+                {rupiah(a.unitPrice)}/{a.unit}
+              </span>
             </li>
           ))}
         </ul>

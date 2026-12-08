@@ -22,7 +22,8 @@ export default async function AhspDetailPage({ params }) {
   const user = await requirePageUser();
   const { id } = await params;
   const found = await findAhspWithPrice(parseId(id));
-  if (!found) notFound();
+  // AHSP nonaktif hanya untuk admin, sama seperti di daftar katalog dan API
+  if (!found || (!found.ahsp.isActive && !user.isAdmin)) notFound();
   const { ahsp, price } = found;
   // Data untuk popup edit (hanya admin): kategori dan sumber daya, termasuk yang nonaktif tapi dipakai AHSP ini
   const [categories, resources] = user.isAdmin

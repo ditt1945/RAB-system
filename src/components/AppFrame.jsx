@@ -97,7 +97,7 @@ function Frame({ user, children }) {
             {avatar}
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-[13px] font-medium text-slate-900">{user.name}</span>
-              <span className="block text-[11px] text-slate-500">{roleLabel}</span>
+              <span className="block text-xs text-slate-500">{roleLabel}</span>
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400" />
           </ActionMenu>
@@ -129,13 +129,13 @@ function Frame({ user, children }) {
             key={href}
             href={href}
             aria-current={isActive(href) ? 'page' : undefined}
-            className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium ${isActive(href) ? 'text-brand-700' : 'text-slate-500'}`}
+            className={`flex flex-col items-center gap-0.5 py-2.5 text-xs font-medium ${isActive(href) ? 'text-brand-700' : 'text-slate-500'}`}
           >
             <Icon className="h-5 w-5" />
             {short}
           </Link>
         ))}
-        <button type="button" onClick={() => dialogs.openProject()} className="flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium text-slate-500">
+        <button type="button" onClick={() => dialogs.openProject()} className="flex flex-col items-center gap-0.5 py-2.5 text-xs font-medium text-slate-500">
           <Plus className="h-5 w-5" />
           Baru
         </button>

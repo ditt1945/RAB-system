@@ -43,27 +43,31 @@ export async function findAhspWithPrice(ahspId) {
  * - Dari AHSP: nama, satuan, kode, dan harga diambil dari AHSP (harga tidak pernah dari client).
  * - Manual: pakai nilai dari input.
  * - AHSP nonaktif tidak boleh dipakai untuk item baru (kecuali item lama yang mempertahankan snapshot).
- * @param {{ keepUnitPrice?: any }} options keepUnitPrice = pertahankan harga snapshot lama (saat edit item AHSP)
+ * @param {{ keep?: { unitPrice: any, code: string|null, name: string, unit: string } }} options
+ *   keep = item lama dengan AHSP yang sama: snapshot-nya (harga, kode, uraian, satuan) dipertahankan utuh,
+ *   supaya satuan baru tidak tercampur dengan harga lama. Pakai "Perbarui harga" untuk menyegarkan.
  * @returns {Promise<{ data?: object, error?: string }>}
  */
-export async function buildRabItemData(input, { keepUnitPrice } = {}) {
+export async function buildRabItemData(input, { keep } = {}) {
   if (input.ahspId) {
     const found = await findAhspWithPrice(BigInt(input.ahspId));
     if (!found) return { error: 'AHSP tidak ditemukan' };
-    if (!found.ahsp.isActive && keepUnitPrice == null) return { error: 'AHSP ini sudah dinonaktifkan admin' };
-    const unitPrice = keepUnitPrice ?? found.price.unitPrice;
-    const subtotal = calculateRabItemSubtotal(input.volume, unitPrice);
-    const error = checkLimits(unitPrice, subtotal);
+    if (!found.ahsp.isActive && !keep) return { error: 'AHSP ini sudah dinonaktifkan admin' };
+    const snapshot = keep
+      ? { unitPrice: keep.unitPrice.toString(), code: keep.code, name: keep.name, unit: keep.unit }
+      : { unitPrice: found.price.unitPrice, code: found.ahsp.code, name: found.ahsp.name, unit: found.ahsp.unit };
+    const subtotal = calculateRabItemSubtotal(input.volume, snapshot.unitPrice);
+    const error = checkLimits(snapshot.unitPrice, subtotal);
     if (error) return { error };
     return {
       data: {
         ahspId: found.ahsp.id,
-        code: found.ahsp.code,
-        name: found.ahsp.name,
-        unit: found.ahsp.unit,
+        code: snapshot.code,
+        name: snapshot.name,
+        unit: snapshot.unit,
         groupName: input.groupName || found.ahsp.category.name,
         volume: input.volume,
-        unitPrice,
+        unitPrice: snapshot.unitPrice,
         subtotal,
       },
     };
@@ -103,9 +107,14 @@ export async function loadAhspMaterials(ahspIds) {
   return byAhsp;
 }
 
-/** Nomor urut berikutnya untuk item baru di proyek. */
-export async function nextSortOrder(projectId, db = prisma) {
-  const last = await db.rabItem.findFirst({ where: { projectId }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } });
+/**
+ * Nomor urut berikutnya untuk item baru di proyek. Wajib dipanggil di dalam transaksi (`tx`):
+ * baris proyek dikunci (SELECT ... FOR UPDATE) sampai transaksi selesai, jadi dua penambahan
+ * bersamaan (klik ganda, dua tab) tidak mendapat nomor urut yang sama.
+ */
+export async function nextSortOrder(projectId, tx) {
+  await tx.$queryRaw`SELECT id FROM projects WHERE id = ${projectId} FOR UPDATE`;
+  const last = await tx.rabItem.findFirst({ where: { projectId }, orderBy: { sortOrder: 'desc' }, select: { sortOrder: true } });
   return (last?.sortOrder ?? -1) + 1;
 }
 
@@ -166,9 +175,15 @@ export async function loadProjectRab(projectId, userId) {
     };
   }
 
-  const materials = calculateMaterialNeeds(
-    items.filter((i) => i.ahspId).map((i) => ({ volume: i.volume, components: componentsByAhsp.get(String(i.ahspId)) ?? [] })),
-  );
+  // Item yang harga snapshot-nya sudah berbeda dari AHSP terkini. Lampiran material memakai
+  // koefisien & harga terkini, jadi selama ada item seperti ini, lampiran tidak persis cocok dengan RAB.
+  const staleCount = items.filter((i) => i.ahspId && priceByAhsp.has(String(i.ahspId)) && priceByAhsp.get(String(i.ahspId)).unitPrice !== Number(i.unitPrice)).length;
+  const materials = {
+    ...calculateMaterialNeeds(
+      items.filter((i) => i.ahspId).map((i) => ({ volume: i.volume, components: componentsByAhsp.get(String(i.ahspId)) ?? [] })),
+    ),
+    staleCount,
+  };
   const composition = calculateCostComposition(items, priceByAhsp);
 
   return {

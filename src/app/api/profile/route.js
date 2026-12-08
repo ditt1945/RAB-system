@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
 import { fail, ok, readJson, validationFailed, withUser } from '@/lib/api';
+import { hit, reset } from '@/lib/rate-limit';
 import { changePasswordSchema, profileSchema } from '@/lib/validation/schemas';
 
 const select = {
@@ -49,6 +50,12 @@ export const PATCH = withUser(async (req, _ctx, user) => {
   const parsed = changePasswordSchema.safeParse(await readJson(req));
   if (!parsed.success) return validationFailed(parsed.error);
 
+  // Sesi yang dicuri tidak boleh dipakai menebak kata sandi lama tanpa batas
+  const limitKey = `password:${user.id}`;
+  if (!hit(limitKey, { limit: 5, windowMs: 15 * 60 * 1000 })) {
+    return fail('Terlalu banyak percobaan. Coba lagi 15 menit lagi.', 429);
+  }
+
   const current = await prisma.user.findUnique({ where: { id: user.id }, select: { password: true } });
   if (!(await bcrypt.compare(parsed.data.currentPassword, current.password))) {
     return fail('Kata sandi lama salah', 422, { fields: { currentPassword: ['Kata sandi lama salah'] } });
@@ -58,5 +65,6 @@ export const PATCH = withUser(async (req, _ctx, user) => {
     where: { id: user.id },
     data: { password: await bcrypt.hash(parsed.data.newPassword, 12) },
   });
+  reset(limitKey);
   return ok({ message: 'Kata sandi berhasil diubah' });
 });

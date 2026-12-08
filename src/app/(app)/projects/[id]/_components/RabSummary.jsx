@@ -31,7 +31,7 @@ export default function RabSummary({ summary, composition, itemCount, projectId,
           Total akhir (dibulatkan) <span>{itemCount} item</span>
         </p>
         <p className="mt-1 text-2xl font-semibold tabular-nums tracking-tight">{rupiah(summary.grandTotal)}</p>
-        <p className="mt-1 text-[11px] italic leading-snug text-white/65">{terbilang(summary.grandTotal)}</p>
+        <p className="mt-1 text-xs italic leading-snug text-white/65">{terbilang(summary.grandTotal)}</p>
       </div>
 
       <dl className="space-y-1.5 text-[13px]">
@@ -66,9 +66,9 @@ export default function RabSummary({ summary, composition, itemCount, projectId,
         </div>
       )}
 
-      {showActions && projectId && (
+      {showActions && (
         <div className="space-y-2 border-t border-slate-200 pt-3">
-          {itemCount > 0 && (
+          {projectId && itemCount > 0 && (
             <Link href={`/projects/${projectId}/preview`} className={`${buttonClass.primary} w-full`}>
               Lanjut ke preview <ArrowRight className="h-4 w-4" />
             </Link>

@@ -3,16 +3,17 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, FileDown, LayoutTemplate, ListPlus, Pencil, RefreshCw, SlidersHorizontal, Sparkles, Table2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, FileDown, LayoutTemplate, ListPlus, Pencil, RefreshCw, SlidersHorizontal, Sparkles, Table2 } from 'lucide-react';
 import { api } from '@/lib/client';
 import { rupiah, tanggal } from '@/lib/format';
+import { calculateCostComposition, calculateProjectSummary } from '@/lib/calculations/rab';
 import { buttonClass, Card, StatusBadge } from '@/components/ui';
 import { ActionMenu, Sheet } from '@/components/overlay';
 import { useToast } from '@/components/toast';
 import { downloadPdf } from '@/components/PdfButton';
 import { useAppDialogs } from '@/components/AppDialogs';
 import ProjectSteps from '@/components/ProjectSteps';
-import RabTable from './RabTable';
+import RabTable, { isOutdated } from './RabTable';
 import RabSummary from './RabSummary';
 import QuickAdd from './QuickAdd';
 import ItemSheet from './ItemSheet';
@@ -53,19 +54,66 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
   const groupNames = [...new Set([...groups.map((g) => g.name), ...catalog.map((a) => a.categoryName)])];
   const visibleCount = items.filter((i) => !hidden.has(i.id)).length;
   const isEmpty = visibleCount === 0;
+  const outdatedCount = items.filter((i) => !hidden.has(i.id) && i.ahspId && isOutdated(i, ahspBreakdown[String(i.ahspId)])).length;
+
+  // Selama jendela "Batalkan" (5 detik) item yang dihapus sudah tidak tampil, jadi rekap juga
+  // dihitung tanpa item itu, dengan rumus yang sama seperti server.
+  const visibleItems = hidden.size ? items.filter((i) => !hidden.has(i.id)) : items;
+  const shownSummary = hidden.size
+    ? calculateProjectSummary({
+        items: visibleItems,
+        rabDiscount: project.rabDiscount,
+        rabServiceFee: project.rabServiceFee,
+        targetMarginPercent: project.targetMarginPercent,
+        rabTaxPercent: project.rabTaxPercent,
+      })
+    : summary;
+  const shownComposition = hidden.size ? calculateCostComposition(visibleItems, new Map(Object.entries(ahspBreakdown))) : composition;
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
   const close = () => setSheet(null);
 
-  // Hapus yang tertunda tetap dikirim kalau pengguna pindah halaman sebelum 5 detik
+  // Hapus yang tertunda tetap dikirim kalau pengguna pindah halaman atau menutup tab sebelum 5 detik
   useEffect(() => {
     const timers = deleteTimers.current;
-    return () => {
+    const flush = () => {
       for (const [itemId, timer] of timers) {
         clearTimeout(timer);
         fetch(`/api/projects/${projectId}/items/${itemId}`, { method: 'DELETE', keepalive: true });
       }
+      timers.clear();
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
     };
   }, [projectId]);
+
+  // Aksi yang sedang berjalan (PDF, duplikat): klik ganda diabaikan
+  const busy = useRef(new Set());
+  const once = (key, fn) => async (...args) => {
+    if (busy.current.has(key)) return false;
+    busy.current.add(key);
+    try {
+      return await fn(...args);
+    } finally {
+      busy.current.delete(key);
+    }
+  };
+
+  const deleteNow = async (itemId) => {
+    clearTimeout(deleteTimers.current.get(itemId));
+    deleteTimers.current.delete(itemId);
+    return api(`/api/projects/${projectId}/items/${itemId}`, { method: 'DELETE' });
+  };
+
+  // Hapus yang masih menunggu dikirim dulu sebelum pindah ke preview, supaya preview tidak menampilkan item itu
+  const goToPreview = async (e) => {
+    if (deleteTimers.current.size === 0) return;
+    e.preventDefault();
+    await Promise.all([...deleteTimers.current.keys()].map(deleteNow));
+    router.push(`/projects/${projectId}/preview`);
+  };
 
   const fail = (res) => {
     toast.error(Object.values(res.fields ?? {})[0]?.[0] ?? res.error);
@@ -89,13 +137,14 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       refresh();
       return true;
     },
-    duplicate: async (item) => {
-      const res = await api(`/api/projects/${projectId}/items`, { method: 'POST', body: bodyFor(item) });
-      if (!res.ok) return fail(res);
-      toast(`"${item.name}" diduplikat`);
-      refresh();
-      return true;
-    },
+    duplicate: async (item) =>
+      once(`duplicate-${item.id}`, async () => {
+        const res = await api(`/api/projects/${projectId}/items`, { method: 'POST', body: bodyFor(item) });
+        if (!res.ok) return fail(res);
+        toast(`"${item.name}" diduplikat`);
+        refresh();
+        return true;
+      })(),
     reprice: async (item) => {
       const res = await api(`/api/projects/${projectId}/items/reprice`, { method: 'POST', body: item ? { itemId: item.id } : {} });
       if (!res.ok) return fail(res);
@@ -107,8 +156,7 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       setSheet(null);
       setHidden((set) => new Set(set).add(item.id));
       const timer = setTimeout(async () => {
-        deleteTimers.current.delete(item.id);
-        const res = await api(`/api/projects/${projectId}/items/${item.id}`, { method: 'DELETE' });
+        const res = await deleteNow(item.id);
         if (!res.ok) {
           setHidden((set) => {
             const next = new Set(set);
@@ -170,15 +218,16 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
     return true;
   };
 
-  const pdf = async (version) => {
-    try {
-      toast('Membuat PDF…', { duration: 2000 });
-      await downloadPdf(projectId, version);
-      toast('PDF berhasil dibuat');
-    } catch (err) {
-      toast.error(err.message);
-    }
-  };
+  const pdf = (version) =>
+    once(`pdf-${version}`, async () => {
+      try {
+        toast('Membuat PDF…', { duration: 2000 });
+        await downloadPdf(projectId, version);
+        toast('PDF berhasil dibuat');
+      } catch (err) {
+        toast.error(err.message);
+      }
+    })();
 
   const moreMenu = [
     { label: 'Ubah data proyek', icon: Pencil, onClick: () => editProject() },
@@ -218,7 +267,7 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
             <Sparkles className="h-4 w-4 text-brand-600" /> Saran AI
           </button>
           {!isEmpty && (
-            <Link href={`/projects/${projectId}/preview`} className={buttonClass.primary}>
+            <Link href={`/projects/${projectId}/preview`} onClick={goToPreview} className={buttonClass.primary}>
               Lanjut ke preview <ArrowRight className="h-4 w-4" />
             </Link>
           )}
@@ -239,6 +288,18 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
               </button>
             </div>
 
+            {outdatedCount > 0 && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" role="status">
+                <CircleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  {outdatedCount} item memakai harga lama: harga AHSP sudah berubah sejak item ditambahkan.
+                </span>
+                <button type="button" onClick={() => actions.reprice(null)} className="inline-flex items-center gap-1 font-semibold text-amber-900 underline-offset-2 hover:underline">
+                  <RefreshCw className="h-3.5 w-3.5" /> Perbarui semua
+                </button>
+              </div>
+            )}
+
             {isEmpty ? (
               <StartOptions onTemplate={() => setSheet({ type: 'template' })} onAi={() => setSheet({ type: 'ai' })} onCatalog={() => setSheet({ type: 'add' })} />
             ) : (
@@ -258,7 +319,8 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
         <aside className="hidden xl:block">
           <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <h2 className="mb-3 text-sm font-semibold text-navy-900">Rekapitulasi</h2>
-            <RabSummary summary={summary} composition={composition} itemCount={visibleCount} projectId={projectId} onEditCosts={() => editProject(true)} />
+            {/* Tombol "Lanjut ke preview" sudah ada di header, jadi tidak diulang di sini */}
+            <RabSummary summary={shownSummary} composition={shownComposition} itemCount={visibleCount} onEditCosts={() => editProject(true)} />
           </div>
         </aside>
       </div>
@@ -267,11 +329,11 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       <div className="fixed inset-x-0 bottom-[57px] z-30 border-t border-slate-200 bg-white/95 px-4 py-2.5 backdrop-blur lg:bottom-0 lg:left-60 xl:hidden print:hidden">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <button type="button" onClick={() => setSheet({ type: 'summary' })} className="min-w-0 text-left">
-            <span className="block text-[11px] text-slate-500">Total akhir · {visibleCount} item · lihat rekap</span>
-            <span className="block text-lg font-semibold tabular-nums text-navy-900">{rupiah(summary.grandTotal)}</span>
+            <span className="block text-xs text-slate-500">Total akhir · {visibleCount} item · lihat rekap</span>
+            <span className="block text-lg font-semibold tabular-nums text-navy-900">{rupiah(shownSummary.grandTotal)}</span>
           </button>
           {!isEmpty && (
-            <Link href={`/projects/${projectId}/preview`} className={`${buttonClass.primary} shrink-0`}>
+            <Link href={`/projects/${projectId}/preview`} onClick={goToPreview} className={`${buttonClass.primary} shrink-0`}>
               Preview <ArrowRight className="h-4 w-4" />
             </Link>
           )}
@@ -308,8 +370,8 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       <TemplateSheet open={sheet?.type === 'template'} onClose={close} templates={templates} hasItems={!isEmpty} onApply={applyTemplate} />
       <Sheet open={sheet?.type === 'summary'} onClose={close} title="Rekapitulasi">
         <RabSummary
-          summary={summary}
-          composition={composition}
+          summary={shownSummary}
+          composition={shownComposition}
           itemCount={visibleCount}
           projectId={projectId}
           onEditCosts={() => {

@@ -7,7 +7,7 @@ import AhspForm from '../AhspForm';
 export const metadata = { title: 'Tambah AHSP - Sistem RAB Kontraktor' };
 
 export default async function NewAhspPage() {
-  const user = await requirePageUser({ admin: true });
+  await requirePageUser({ admin: true });
   const [categories, resources] = await Promise.all([
     prisma.ahspCategory.findMany({ orderBy: { sortOrder: 'asc' } }),
     prisma.resource.findMany({ where: { isActive: true }, orderBy: [{ type: 'asc' }, { code: 'asc' }] }),

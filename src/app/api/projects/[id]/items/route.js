@@ -25,8 +25,8 @@ export const POST = withUser(async (req, { params }, user) => {
   const built = await buildRabItemData(parsed.data);
   if (built.error) return fail(built.error, 422);
 
-  const data = await prisma.rabItem.create({
-    data: { ...built.data, projectId: project.id, sortOrder: await nextSortOrder(project.id) },
-  });
+  const data = await prisma.$transaction(async (tx) =>
+    tx.rabItem.create({ data: { ...built.data, projectId: project.id, sortOrder: await nextSortOrder(project.id, tx) } }),
+  );
   return ok({ message: 'Item RAB berhasil ditambahkan', data }, { status: 201 });
 });

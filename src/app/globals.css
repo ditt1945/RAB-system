@@ -15,7 +15,7 @@
   --color-brand-200: #fecbb0;
   --color-brand-300: #f9a67e;
   --color-brand-500: #e2673d;
-  --color-brand-600: #c9512c;
+  --color-brand-600: #c64f2b; /* 4,6:1 dengan teks putih (WCAG AA) */
   --color-brand-700: #a3401f;
   --color-brand-800: #7f3218;
   --color-navy-50: #eef4f8;

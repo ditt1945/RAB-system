@@ -171,7 +171,10 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
       doc.font('Helvetica-Bold').fontSize(12).text('LAMPIRAN: PERKIRAAN KEBUTUHAN MATERIAL', left, MARGIN, { align: 'center', width: TABLE_WIDTH });
       doc.font('Helvetica').fontSize(8.5).fillColor('#444');
       doc.text(
-        `${project.projectName}. Dihitung dari koefisien bahan AHSP × volume pekerjaan (item manual tidak termasuk). Harga bahan sesuai master harga saat dokumen dibuat.`,
+        `${project.projectName}. Dihitung dari koefisien bahan AHSP × volume pekerjaan (item manual tidak termasuk). Harga bahan sesuai master harga saat dokumen dibuat.` +
+          (materials.staleCount > 0
+            ? ` Catatan: ${materials.staleCount} item RAB masih memakai harga AHSP lama, jadi total lampiran bisa berbeda dari porsi bahan di RAB.`
+            : ''),
         left,
         doc.y + 4,
         { align: 'center', width: TABLE_WIDTH },
@@ -187,10 +190,18 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
         { label: 'Harga Satuan', width: 66, align: 'right' },
         { label: 'Perkiraan Biaya', width: 66, align: 'right' },
       ];
-      const row = (cells, { bold = false, fill = null } = {}) => {
+      const header = () => row(cols.map((c) => c.label), { bold: true, fill: '#e5e7eb', isHeader: true });
+      const row = (cells, { bold = false, fill = null, isHeader = false } = {}) => {
         doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
         const height = Math.max(...cols.map((c, i) => doc.heightOfString(String(cells[i] ?? ''), { width: c.width - PAD * 2 }))) + PAD * 2;
-        if (doc.y + height > bottom()) doc.addPage();
+        if (doc.y + height > bottom()) {
+          doc.addPage();
+          // Judul kolom diulang di setiap halaman lampiran (PRD F5.2)
+          if (!isHeader) {
+            header();
+            doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+          }
+        }
         const y = doc.y;
         if (fill) doc.rect(left, y, TABLE_WIDTH, height).fill(fill).fillColor('#000');
         let x = left;
@@ -202,7 +213,7 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
         doc.x = left;
         doc.y = y + height;
       };
-      row(cols.map((c) => c.label), { bold: true, fill: '#e5e7eb' });
+      header();
       materials.items.forEach((m, i) => row([i + 1, m.code, m.name, angka(m.quantity, 3), m.unit, rupiah(m.unitPrice), rupiah(m.amount)]));
       drawSpanRow('PERKIRAAN TOTAL BIAYA BAHAN', rupiah(materials.total), { bold: true, repeatHeader: false });
     }

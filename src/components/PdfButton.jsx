@@ -22,7 +22,8 @@ export async function downloadPdf(projectId, version = 'internal') {
   document.body.append(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  // Safari/Firefox masih membaca blob sesaat setelah click(); jangan langsung dicabut
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 /** Tombol export PDF dengan status "Membuat PDF…" dan notifikasi hasil. */

@@ -8,7 +8,7 @@ export default function GlobalError({ retry }) {
         <main style={{ textAlign: 'center', padding: 16 }}>
           <h1 style={{ fontSize: 24 }}>Aplikasi mengalami kesalahan</h1>
           <p style={{ color: '#475569', fontSize: 14 }}>Muat ulang halaman. Jika masih terjadi, periksa server dan database.</p>
-          <button type="button" onClick={() => retry()} style={{ marginTop: 16, padding: '8px 16px', borderRadius: 8, border: 0, background: '#c9512c', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
+          <button type="button" onClick={() => retry()} style={{ marginTop: 16, padding: '8px 16px', borderRadius: 8, border: 0, background: '#c64f2b', color: '#fff', fontWeight: 600, cursor: 'pointer' }}>
             Coba lagi
           </button>
         </main>

@@ -4,17 +4,22 @@ import { notFound, redirect } from 'next/navigation';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { hit, reset } from '@/lib/rate-limit';
+import { clientIp, hit, reset } from '@/lib/rate-limit';
 
 // Dicek saat server production berjalan (bukan saat `next build`), supaya sesi tidak ditandatangani tanpa kunci
 if (process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE !== 'phase-production-build' && !process.env.NEXTAUTH_SECRET) {
   throw new Error('NEXTAUTH_SECRET wajib diisi di .env untuk mode production');
 }
 
-// Hash palsu: dibandingkan saat email tidak terdaftar, supaya waktu respons sama
-// dan orang tidak bisa menebak email mana yang terdaftar dari lamanya respons.
+// Hash palsu: dibandingkan saat email tidak terdaftar, supaya waktu respons login sama
+// dan halaman login tidak membocorkan email mana yang terdaftar dari lamanya respons.
 const DUMMY_HASH = '$2b$12$HrLbXngFI4pJgMspw4mVu.35JIOOn7NuLfyURNVZ2rkqygY3cRXV2';
+// Dua lapis pembatas login:
+// - per email + IP: 10 gagal / 15 menit. Sengaja tidak per email saja, supaya orang lain
+//   tidak bisa mengunci akun korban hanya dengan salah login 10 kali ke emailnya.
+// - per IP: 30 percobaan / 15 menit, untuk menahan tebak sandi ke banyak email sekaligus.
 const LOGIN_LIMIT = { limit: 10, windowMs: 15 * 60 * 1000 };
+const LOGIN_IP_LIMIT = { limit: 30, windowMs: 15 * 60 * 1000 };
 
 export const authOptions = {
   session: { strategy: 'jwt' },
@@ -27,13 +32,14 @@ export const authOptions = {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Kata sandi', type: 'password' },
       },
-      async authorize(credentials) {
+      async authorize(credentials, req) {
         if (!credentials?.email || !credentials?.password) {
           throw new Error('Email dan kata sandi wajib diisi');
         }
         const email = credentials.email.trim().toLowerCase();
-        const limitKey = `login:${email}`;
-        if (!hit(limitKey, LOGIN_LIMIT)) {
+        const ip = clientIp(req ?? { headers: {} });
+        const limitKey = `login:${email}:${ip}`;
+        if (!hit(`login-ip:${ip}`, LOGIN_IP_LIMIT) || !hit(limitKey, LOGIN_LIMIT)) {
           throw new Error('Terlalu banyak percobaan masuk. Coba lagi 15 menit lagi.');
         }
 

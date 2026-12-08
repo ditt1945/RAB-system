@@ -15,6 +15,8 @@ export async function POST(req) {
     if (!parsed.success) return validationFailed(parsed.error);
 
     const { name, email, password } = parsed.data;
+    // Pesan ini memang memberi tahu bahwa email sudah terdaftar. Disengaja: tanpa verifikasi email,
+    // pesan samar membuat pengguna asli bingung. Pengecekan massal dibatasi 10 pendaftaran/jam per IP.
     if (await prisma.user.findUnique({ where: { email } })) {
       return fail('Email sudah terdaftar', 409, { fields: { email: ['Email sudah terdaftar'] } });
     }

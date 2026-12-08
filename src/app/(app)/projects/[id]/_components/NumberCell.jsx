@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Check, Loader2 } from 'lucide-react';
 import { angka, parseAngka } from '@/lib/format';
+import { useToast } from '@/components/toast';
 
 const toNumber = (text) => {
   const n = parseAngka(text);
@@ -17,7 +18,8 @@ const toNumber = (text) => {
 export default function NumberCell({ value, onCommit, label, prefix, digits = 3, className = '' }) {
   const [draft, setDraft] = useState(null);
   const [shown, setShown] = useState(value);
-  const [state, setState] = useState('idle'); // idle | saving | saved
+  const [state, setState] = useState('idle'); // idle | saving | saved | invalid
+  const toast = useToast();
   const cancelled = useRef(false);
   const inputRef = useRef(null);
   const selectPending = useRef(false);
@@ -38,8 +40,18 @@ export default function NumberCell({ value, onCommit, label, prefix, digits = 3,
     }
     if (draft === null) return;
     const next = toNumber(draft);
+    const typed = draft.trim();
     setDraft(null);
-    if (next === null || next === Number(shown)) return;
+    if (next === null) {
+      // Isian tidak valid: nilai lama dipertahankan, tapi pengguna diberi tahu
+      if (typed !== '') {
+        setState('invalid');
+        toast.error(`"${typed}" bukan angka yang valid (contoh: 12,5). Nilai lama dipertahankan.`);
+        setTimeout(() => setState('idle'), 2000);
+      }
+      return;
+    }
+    if (next === Number(shown)) return;
     const previous = shown;
     setShown(next);
     setState('saving');
@@ -61,6 +73,7 @@ export default function NumberCell({ value, onCommit, label, prefix, digits = 3,
       <input
         inputMode="decimal"
         aria-label={label}
+        aria-invalid={state === 'invalid' || undefined}
         value={draft ?? angka(shown, digits)}
         ref={inputRef}
         onFocus={() => {
@@ -86,7 +99,9 @@ export default function NumberCell({ value, onCommit, label, prefix, digits = 3,
             e.currentTarget.blur();
           }
         }}
-        className="w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-right tabular-nums text-slate-900 transition hover:border-slate-300 hover:bg-white focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+        className={`w-full min-w-0 rounded-md border bg-transparent px-2 py-1 text-right tabular-nums text-slate-900 transition hover:border-slate-300 hover:bg-white focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 ${
+          state === 'invalid' ? 'border-red-500 bg-red-50' : 'border-transparent'
+        }`}
       />
     </div>
   );

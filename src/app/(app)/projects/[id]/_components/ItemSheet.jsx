@@ -17,19 +17,33 @@ const EMPTY_MANUAL = { name: '', unit: '', unitPrice: '', volume: '' };
  * onSubmit(body) mengembalikan { ok, error, fields } dari API.
  */
 export default function ItemSheet({ open, mode, item, presetGroup, catalog, groupNames, onClose, onSubmit, onDelete }) {
+  // Isi terakhir tetap ditampilkan selama animasi tutup (props sudah kosong saat ditutup),
+  // dan setiap kali dibuka ulang form dimulai dari awal (session baru).
+  const [last, setLast] = useState({ mode, item, presetGroup });
+  const [session, setSession] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setSession((n) => n + 1);
+  }
+  if (open && (last.mode !== mode || last.item !== item || last.presetGroup !== presetGroup)) {
+    setLast({ mode, item, presetGroup });
+  }
+  const shown = open ? { mode, item, presetGroup } : last;
+
   return (
     <Sheet
       open={open}
       onClose={onClose}
-      title={mode === 'edit' ? 'Ubah item pekerjaan' : 'Tambah pekerjaan'}
-      description={mode === 'edit' ? item?.name : presetGroup ? `Ke kelompok "${presetGroup}"` : 'Pilih dari katalog AHSP atau isi item manual.'}
+      title={shown.mode === 'edit' ? 'Ubah item pekerjaan' : 'Tambah pekerjaan'}
+      description={shown.mode === 'edit' ? shown.item?.name : shown.presetGroup ? `Ke kelompok "${shown.presetGroup}"` : 'Pilih dari katalog AHSP atau isi item manual.'}
     >
-      {open && (
+      {session > 0 && (
         <ItemForm
-          key={`${mode}-${item?.id ?? presetGroup ?? 'new'}`}
-          mode={mode}
-          item={item}
-          presetGroup={presetGroup}
+          key={`${session}-${shown.mode}-${shown.item?.id ?? shown.presetGroup ?? 'new'}`}
+          mode={shown.mode}
+          item={shown.item}
+          presetGroup={shown.presetGroup}
           catalog={catalog}
           groupNames={groupNames}
           onClose={onClose}

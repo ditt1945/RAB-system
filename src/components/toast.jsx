@@ -6,6 +6,21 @@ import { CheckCircle2, TriangleAlert, X } from 'lucide-react';
 const ToastContext = createContext(null);
 
 let lastId = 0;
+const MAX_VISIBLE = 3;
+
+/**
+ * Batasi jumlah notifikasi dengan membuang yang paling lama, tetapi notifikasi bertombol
+ * (mis. "Batalkan" hapus item) tidak pernah dibuang: aksinya masih berjalan di belakang.
+ */
+function trim(list) {
+  const next = [...list];
+  while (next.length > MAX_VISIBLE) {
+    const index = next.findIndex((t) => !t.action);
+    if (index === -1) break;
+    next.splice(index, 1);
+  }
+  return next;
+}
 
 /** Fungsi toast yang dipanggil dari event handler (bukan saat render). */
 function createToastApi(setToasts) {
@@ -13,7 +28,7 @@ function createToastApi(setToasts) {
   const push = (message, { type = 'success', action, duration = 4000 } = {}) => {
     lastId += 1;
     const id = lastId;
-    setToasts((list) => [...list.slice(-2), { id, message, type, action }]);
+    setToasts((list) => trim([...list, { id, message, type, action }]));
     setTimeout(() => dismiss(id), duration);
     return id;
   };
@@ -37,7 +52,7 @@ export function ToastProvider({ children }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-6 md:items-end md:px-6 print:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-36 z-[60] flex flex-col items-center gap-2 px-4 md:items-end md:px-6 lg:bottom-20 xl:bottom-6 print:hidden"
       >
         {toasts.map((t) => (
           <div

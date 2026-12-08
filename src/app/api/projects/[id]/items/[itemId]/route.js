@@ -17,9 +17,9 @@ export const PATCH = withUser(async (req, { params }, user) => {
   const parsed = rabItemSchema.safeParse(await readJson(req));
   if (!parsed.success) return validationFailed(parsed.error);
 
-  // AHSP sama → harga snapshot lama dipertahankan (pakai "Perbarui harga" untuk menyegarkan)
+  // AHSP sama → snapshot lama (harga, uraian, satuan) dipertahankan; pakai "Perbarui harga" untuk menyegarkan
   const sameAhsp = item.ahspId != null && parsed.data.ahspId && BigInt(parsed.data.ahspId) === item.ahspId;
-  const built = await buildRabItemData(parsed.data, { keepUnitPrice: sameAhsp ? item.unitPrice.toString() : undefined });
+  const built = await buildRabItemData(parsed.data, { keep: sameAhsp ? item : undefined });
   if (built.error) return fail(built.error, 422);
 
   const data = await prisma.rabItem.update({ where: { id: item.id }, data: built.data });

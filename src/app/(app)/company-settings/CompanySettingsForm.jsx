@@ -65,9 +65,9 @@ export default function CompanySettingsForm({ company, onDone, onCancel }) {
           </Field>
           {form.logoUrl.startsWith('https://') && (
             <div className="sm:col-span-2">
-              <p className="mb-1.5 text-xs text-slate-400">Pratinjau logo</p>
+              <p className="mb-1.5 text-xs text-slate-600">Pratinjau logo</p>
               {logoBroken ? (
-                <p className="text-xs text-amber-300">Gambar tidak bisa dimuat. Periksa URL-nya.</p>
+                <p className="text-xs text-amber-800">Gambar tidak bisa dimuat. Periksa URL-nya.</p>
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element -- URL dari pengguna, domainnya tidak bisa didaftarkan di next/image
                 <img src={form.logoUrl} alt="Logo perusahaan" className="h-14 w-auto rounded bg-white p-1" onError={() => setLogoBroken(true)} />

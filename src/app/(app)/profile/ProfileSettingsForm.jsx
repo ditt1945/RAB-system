@@ -7,8 +7,13 @@ import { Alert, buttonClass, Card, Field, inputClass } from '@/components/ui';
 
 const IDLE = { saving: false, error: null, errors: {}, message: null };
 
-/** @param {{ profile: { name: string, email: string, phoneNumber?: string|null, department?: string|null } }} props */
-export default function ProfileSettingsForm({ profile }) {
+/**
+ * @param {{ profile: { name: string, email: string, phoneNumber?: string|null, department?: string|null },
+ *   onDone?: (message: string) => void, onCancel?: () => void }} props
+ * onDone/onCancel diisi saat form tampil di popup: setelah simpan popup ditutup dan muncul notifikasi
+ * (sama seperti popup data perusahaan). Di halaman /profile pesan sukses tampil di form.
+ */
+export default function ProfileSettingsForm({ profile, onDone, onCancel }) {
   const router = useRouter();
   const [form, setForm] = useState({
     name: profile.name ?? '',
@@ -28,8 +33,9 @@ export default function ProfileSettingsForm({ profile }) {
     setProfileState({ ...IDLE, saving: true });
     const res = await api('/api/profile', { method: 'PUT', body: form });
     if (!res.ok) return setProfileState({ ...IDLE, error: res.error, errors: res.fields });
-    setProfileState({ ...IDLE, message: 'Data akun berhasil diperbarui' });
     router.refresh();
+    if (onDone) return onDone('Data akun disimpan');
+    setProfileState({ ...IDLE, message: 'Data akun berhasil diperbarui' });
   };
 
   const savePassword = async (e) => {
@@ -38,6 +44,7 @@ export default function ProfileSettingsForm({ profile }) {
     const res = await api('/api/profile', { method: 'PATCH', body: passwords });
     if (!res.ok) return setPasswordState({ ...IDLE, error: res.error, errors: res.fields });
     setPasswords({ currentPassword: '', newPassword: '' });
+    if (onDone) return onDone('Kata sandi berhasil diubah');
     setPasswordState({ ...IDLE, message: 'Kata sandi berhasil diubah' });
   };
 
@@ -62,7 +69,12 @@ export default function ProfileSettingsForm({ profile }) {
                 <input className={inputClass} value={form.department} onChange={set('department')} placeholder="Estimator, pemilik, ..." />
               </Field>
             </div>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {onCancel && (
+                <button type="button" onClick={onCancel} className={buttonClass.secondary}>
+                  Batal
+                </button>
+              )}
               <button type="submit" disabled={profileState.saving} className={buttonClass.primary}>
                 {profileState.saving ? 'Menyimpan…' : 'Simpan data akun'}
               </button>

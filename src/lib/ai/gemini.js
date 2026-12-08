@@ -51,7 +51,8 @@ async function generateWithFallback(genAI, message) {
       {
         model: name,
         systemInstruction: SYSTEM_PROMPT,
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+        // Batas panjang balasan: saran RAB wajar jauh di bawah ini; mencegah balasan raksasa lewat prompt injection
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 8192 },
       },
       { timeout: 30_000 }, // batas waktu per percobaan
     );
@@ -69,24 +70,37 @@ async function generateWithFallback(genAI, message) {
   throw lastError;
 }
 
-const itemSchema = z.object({
-  ahspCode: z.string().min(1),
-  volume: z.coerce.number().min(0).catch(0),
-  reason: z.string().catch(''),
-});
-const outOfCatalogSchema = z.object({ name: z.string().min(1), unit: z.string().catch(''), note: z.string().catch('') });
+/** Teks dari AI dipotong supaya yang tersimpan di database tetap wajar. */
+const text = (max) =>
+  z
+    .string()
+    .catch('')
+    .transform((v) => v.slice(0, max));
 
-/** Ambil elemen array yang valid saja, supaya satu saran yang rusak tidak membuang semua saran. */
-const validOnly = (schema) =>
+const itemSchema = z.object({
+  ahspCode: z.string().min(1).max(50),
+  volume: z.coerce.number().min(0).catch(0),
+  reason: text(500),
+});
+const outOfCatalogSchema = z.object({ name: z.string().min(1).transform((v) => v.slice(0, 255)), unit: text(30), note: text(500) });
+
+/** Ambil elemen array yang valid saja (maksimal `max`), supaya satu saran yang rusak tidak membuang semua saran. */
+const validOnly = (schema, max) =>
   z
     .array(z.unknown())
     .catch([])
-    .transform((list) => list.map((value) => schema.safeParse(value)).filter((r) => r.success).map((r) => r.data));
+    .transform((list) =>
+      list
+        .map((value) => schema.safeParse(value))
+        .filter((r) => r.success)
+        .map((r) => r.data)
+        .slice(0, max),
+    );
 
-const responseSchema = z.object({
-  items: validOnly(itemSchema),
-  outOfCatalog: validOnly(outOfCatalogSchema),
-  notes: z.string().catch(''),
+export const responseSchema = z.object({
+  items: validOnly(itemSchema, 60),
+  outOfCatalog: validOnly(outOfCatalogSchema, 30),
+  notes: text(2000),
 });
 
 const SYSTEM_PROMPT = `Kamu asisten estimator RAB untuk kontraktor di Indonesia.

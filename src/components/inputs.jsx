@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { inputClass } from '@/components/ui';
 import { tanggal } from '@/lib/format';
 
@@ -24,12 +24,56 @@ function parseId(text, decimals) {
 }
 
 /**
+ * Teks tempelan berformat Inggris ("1,234,567.89" / "1234.5") diubah ke format Indonesia.
+ * Format Indonesia ("1.234.567,89") dibiarkan.
+ */
+export function normalizePastedNumber(text) {
+  const t = text.trim().replace(/^Rp\.?\s*/i, '').replace(/\s/g, '');
+  const enGrouped = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t);
+  const enDecimal = /^\d+\.\d{1,2}$/.test(t);
+  return enGrouped || enDecimal ? t.replace(/,/g, '').replace('.', ',') : t;
+}
+
+/** Jumlah karakter penting (digit dan koma) sebelum posisi kursor. */
+const significantBefore = (text, caret) => text.slice(0, caret).replace(/[^\d,]/g, '').length;
+
+/** Posisi kursor di teks baru setelah `count` karakter penting. */
+function caretAfter(text, count) {
+  if (count === 0) return 0;
+  let seen = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (/[\d,]/.test(text[i])) seen += 1;
+    if (seen === count) return i + 1;
+  }
+  return text.length;
+}
+
+/**
  * Input rupiah dengan awalan "Rp" dan pemisah ribuan otomatis (10.000.000).
  * value/onChange memakai string angka biasa ("10000000") supaya langsung bisa dikirim ke API.
+ * Kursor tetap di posisinya saat mengedit di tengah angka (titik ribuan ditambah/dihapus otomatis).
  */
 export function MoneyInput({ value, onChange, className = '', decimals = 2, ...props }) {
   const [text, setText] = useState(null); // teks saat sedang diketik
+  const inputRef = useRef(null);
+  const caret = useRef(null); // jumlah karakter penting sebelum kursor, dipulihkan setelah render
   const shown = text ?? formatId(value === null || value === undefined ? '' : String(value));
+
+  useLayoutEffect(() => {
+    if (caret.current == null || !inputRef.current) return;
+    const position = caretAfter(inputRef.current.value, caret.current);
+    inputRef.current.setSelectionRange(position, position);
+    caret.current = null;
+  }, [text]);
+
+  const update = (typed, caretPosition) => {
+    const raw = parseId(typed, decimals);
+    const [int, dec] = raw.split('.');
+    caret.current = significantBefore(typed, caretPosition);
+    setText(dec !== undefined ? `${groupThousands(int)},${dec}` : groupThousands(raw));
+    onChange(raw);
+  };
+
   return (
     <div className="relative">
       <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-slate-500">Rp</span>
@@ -37,12 +81,16 @@ export function MoneyInput({ value, onChange, className = '', decimals = 2, ...p
         {...props}
         inputMode="decimal"
         className={`${inputClass} pl-9 text-right tabular-nums ${className}`}
+        ref={inputRef}
         value={shown}
-        onChange={(e) => {
-          const raw = parseId(e.target.value, decimals);
-          const [int, dec] = raw.split('.');
-          setText(dec !== undefined ? `${groupThousands(int)},${dec}` : groupThousands(raw));
-          onChange(raw);
+        onChange={(e) => update(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+        onPaste={(e) => {
+          const pasted = normalizePastedNumber(e.clipboardData.getData('text'));
+          const el = e.currentTarget;
+          e.preventDefault();
+          const start = el.selectionStart ?? el.value.length;
+          const end = el.selectionEnd ?? el.value.length;
+          update(el.value.slice(0, start) + pasted + el.value.slice(end), start + pasted.length);
         }}
         onBlur={(e) => {
           setText(null);

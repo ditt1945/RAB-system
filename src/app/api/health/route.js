@@ -1,10 +1,6 @@
 import { NextResponse } from 'next/server';
-export async function GET() {
-    return NextResponse.json({
-        status: 'ok',
-        framework: 'Next.js 16 (App Router)',
-        orm: 'Prisma',
-        database: 'MySQL',
-        timestamp: new Date().toISOString(),
-    });
+
+// Cek hidup untuk hosting/monitoring. Sengaja tidak menyebut framework atau jenis database.
+export function GET() {
+  return NextResponse.json({ status: 'ok' });
 }

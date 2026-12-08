@@ -15,6 +15,12 @@ export default function MaterialNeeds({ materials }) {
       }
       description="Koefisien bahan AHSP × volume pekerjaan. Item manual tidak termasuk. Ikut dicetak sebagai lampiran di PDF internal."
     >
+      {materials.staleCount > 0 && (
+        <p className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-[13px] text-amber-900" role="note">
+          {materials.staleCount} item RAB masih memakai harga AHSP lama, jadi angka di sini (memakai harga & koefisien terkini) bisa berbeda dari porsi bahan
+          di RAB. Gunakan &ldquo;Perbarui semua&rdquo; di atas tabel RAB agar sama.
+        </p>
+      )}
       {/* Laptop: tabel */}
       <div className="hidden overflow-x-auto sm:block">
         <table className="w-full text-sm">

@@ -202,7 +202,8 @@ async function seedDemoProject(admin) {
     ['A.4.4.2.4', 144],
     ['A.4.4.3.38', 30],
   ];
-  const { calculateAhspPrice } = await import('../src/lib/calculations/rab.js');
+  // Rumus yang sama dengan aplikasi (decimal.js), bukan float
+  const { calculateAhspPrice, calculateRabItemSubtotal } = await import('../src/lib/calculations/rab.js');
   const items = [];
   for (const [index, [code, volume]] of pick.entries()) {
     const ahsp = await prisma.ahsp.findUnique({
@@ -219,7 +220,7 @@ async function seedDemoProject(admin) {
       unit: ahsp.unit,
       volume,
       unitPrice,
-      subtotal: Math.round(volume * unitPrice * 100) / 100,
+      subtotal: calculateRabItemSubtotal(volume, unitPrice),
       sortOrder: index,
     });
   }

@@ -4,7 +4,7 @@ import { findAhspWithPrice, findOwnedProject } from '@/lib/rab-data';
 import { calculateRabItemSubtotal, LIMITS } from '@/lib/calculations/rab';
 import { repriceSchema } from '@/lib/validation/schemas';
 
-// Perbarui harga snapshot item ber-AHSP ke harga AHSP terkini.
+// Perbarui snapshot item ber-AHSP (harga, kode, uraian, satuan) ke AHSP terkini.
 // Body opsional { itemId } untuk satu item; tanpa itemId = semua item ber-AHSP di proyek.
 export const POST = withUser(async (req, { params }, user) => {
   const project = await findOwnedProject(parseId(params.id), user.id);
@@ -19,17 +19,20 @@ export const POST = withUser(async (req, { params }, user) => {
   });
   if (itemId && items.length === 0) return fail('Item RAB tidak ditemukan', 404);
 
-  const priceCache = new Map();
+  const ahspCache = new Map();
   const updates = [];
   for (const item of items) {
     const key = item.ahspId.toString();
-    if (!priceCache.has(key)) priceCache.set(key, (await findAhspWithPrice(item.ahspId))?.price.unitPrice ?? null);
-    const unitPrice = priceCache.get(key);
-    if (unitPrice == null || Number(item.unitPrice) === unitPrice) continue;
+    if (!ahspCache.has(key)) ahspCache.set(key, await findAhspWithPrice(item.ahspId));
+    const found = ahspCache.get(key);
+    if (!found) continue;
+    const { unitPrice } = found.price;
+    const { code, name, unit } = found.ahsp;
+    if (Number(item.unitPrice) === unitPrice && item.code === code && item.name === name && item.unit === unit) continue;
 
     const subtotal = calculateRabItemSubtotal(item.volume, unitPrice);
     if (unitPrice > LIMITS.price || subtotal > LIMITS.subtotal) return fail(`Harga baru "${item.name}" terlalu besar`, 422);
-    updates.push(prisma.rabItem.update({ where: { id: item.id }, data: { unitPrice, subtotal } }));
+    updates.push(prisma.rabItem.update({ where: { id: item.id }, data: { unitPrice, subtotal, code, name, unit } }));
   }
 
   // Semua item berubah bersama, atau tidak sama sekali

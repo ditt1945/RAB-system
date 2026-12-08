@@ -86,6 +86,11 @@ export function AppDialogsProvider({ children }) {
             {(profile) => (
               <ProfileSettingsForm
                 profile={{ name: profile.name, email: profile.email, phoneNumber: profile.profileSettings?.phoneNumber, department: profile.profileSettings?.department }}
+                onCancel={close}
+                onDone={(message) => {
+                  close();
+                  toast(message);
+                }}
               />
             )}
           </Loaded>

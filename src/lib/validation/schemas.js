@@ -150,7 +150,8 @@ export const ahspSchema = z.object({
   name: z.string().trim().min(3, 'Nama pekerjaan minimal 3 karakter').max(255),
   unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50),
   categoryId: idString,
-  overheadPercent: percent('Overhead', 10),
+  // Permen PUPR 8/2023: overhead & keuntungan maksimal 15%
+  overheadPercent: number('Overhead', { ifEmpty: 10, rules: (n) => n.min(0, 'Overhead minimal 0').max(15, 'Overhead maksimal 15% (Permen PUPR 8/2023)') }),
   description: optionalText(5000),
   isActive: z.boolean().default(true),
   components: z

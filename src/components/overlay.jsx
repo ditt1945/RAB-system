@@ -365,6 +365,29 @@ export function ActionMenu({ items, label = 'Aksi lainnya', align = 'right', sid
     };
   }, [open, count, side, align]);
 
+  // Pola menu ARIA: fokus ke item pertama saat terbuka; panah, Home/End untuk berpindah
+  useEffect(() => {
+    if (mounted && open) menuRef.current?.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [mounted, open]);
+
+  const onMenuKey = (e) => {
+    const list = [...(menuRef.current?.querySelectorAll('[role="menuitem"]') ?? [])];
+    const index = list.indexOf(document.activeElement);
+    const go = (i) => {
+      e.preventDefault();
+      list[(i + list.length) % list.length]?.focus();
+    };
+    if (e.key === 'ArrowDown') go(index + 1);
+    else if (e.key === 'ArrowUp') go(index - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(list.length - 1);
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      setOpen(false);
+      buttonRef.current?.focus();
+    }
+  };
+
   return (
     <div className={`relative ${className}`}>
       <button ref={buttonRef} type="button" onClick={toggle} className={buttonClassName} aria-label={label} aria-haspopup="menu" aria-expanded={open}>
@@ -376,13 +399,15 @@ export function ActionMenu({ items, label = 'Aksi lainnya', align = 'right', sid
           <div
             ref={menuRef}
             role="menu"
+            aria-label={label}
+            onKeyDown={onMenuKey}
             style={{ top: place.top, bottom: place.bottom, left: place.left, right: place.right }}
             className={`fixed z-[60] min-w-52 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg transition duration-100 ease-out print:hidden ${place.up ? 'origin-bottom' : 'origin-top'} ${
               visible ? 'scale-100 opacity-100' : 'scale-95 opacity-0'
             }`}
           >
             {shown.map(({ label: text, icon: Icon, onClick, danger, href }) => {
-              const cls = `flex w-full items-center gap-2.5 px-3 py-2 text-left ${danger ? 'text-red-700 hover:bg-red-50' : 'text-slate-700 hover:bg-slate-50'}`;
+              const cls = `flex w-full items-center gap-2.5 px-3 py-2 text-left outline-none ${danger ? 'text-red-700 hover:bg-red-50 focus:bg-red-50' : 'text-slate-700 hover:bg-slate-50 focus:bg-slate-100'}`;
               const content = (
                 <>
                   {Icon && <Icon className="h-4 w-4 shrink-0" />}

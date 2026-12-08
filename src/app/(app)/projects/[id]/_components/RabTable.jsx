@@ -3,10 +3,30 @@
 import { Fragment } from 'react';
 import { ChevronRight, Copy, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { angka, rupiah, RESOURCE_TYPE_LABEL } from '@/lib/format';
+import { calculateProjectSummary } from '@/lib/calculations/rab';
 import { ActionMenu } from '@/components/overlay';
 import NumberCell from './NumberCell';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/** Harga snapshot item berbeda dari harga AHSP terkini (admin mengubah AHSP / harga bahan setelah item ditambahkan). */
+export const isOutdated = (item, breakdown) => Boolean(breakdown) && Math.abs(breakdown.unitPrice - item.unitPrice) >= 0.01;
+
+function OutdatedBadge({ onClick }) {
+  const cls = 'mt-0.5 inline-flex items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-amber-200';
+  const content = (
+    <>
+      <RefreshCw className="h-3 w-3" aria-hidden /> Harga AHSP berubah
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className={`${cls} hover:bg-amber-100`} title="Lihat rincian dan perbarui harga">
+      {content}
+    </button>
+  ) : (
+    <span className={cls}>{content}</span>
+  );
+}
 
 /**
  * Tabel RAB per kelompok.
@@ -14,8 +34,12 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
  * HP: kartu per item; ketuk untuk mengubah di panel bawah.
  */
 export default function RabTable({ groups, hidden, expanded, ahspBreakdown, actions }) {
+  // Item yang sedang menunggu dihapus (jendela "Batalkan") tidak tampil dan tidak ikut subtotal kelompok
   const visibleGroups = groups
-    .map((g) => ({ ...g, items: g.items.filter((i) => !hidden.has(i.id)) }))
+    .map((g) => {
+      const items = g.items.filter((i) => !hidden.has(i.id));
+      return { ...g, items, subtotal: items.length === g.items.length ? g.subtotal : calculateProjectSummary({ items }).itemsSubtotal };
+    })
     .filter((g) => g.items.length > 0);
 
   const menuFor = (item) => [
@@ -29,16 +53,16 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
     <>
       {/* ── Laptop ─────────────────────────────────────────────────── */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-y border-slate-200 bg-navy-50 text-left text-xs font-semibold uppercase tracking-wide text-navy-800">
-              <th className="w-12 px-3 py-2.5 text-center">No</th>
+              <th className="w-12 px-2 py-2.5 text-center">No</th>
               <th className="px-3 py-2.5">Uraian pekerjaan</th>
-              <th className="w-32 px-3 py-2.5 text-right">Volume</th>
-              <th className="w-16 px-3 py-2.5">Sat.</th>
-              <th className="w-40 px-3 py-2.5 text-right">Harga satuan</th>
+              <th className="w-24 px-3 py-2.5 text-right">Volume</th>
+              <th className="w-14 px-2 py-2.5">Sat.</th>
+              <th className="w-36 px-3 py-2.5 text-right">Harga satuan</th>
               <th className="w-40 px-3 py-2.5 text-right">Jumlah</th>
-              <th className="w-12 px-2 py-2.5" aria-label="Aksi" />
+              <th className="w-10 px-1 py-2.5" aria-label="Aksi" />
             </tr>
           </thead>
           <tbody>
@@ -56,7 +80,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                   return (
                     <Fragment key={item.id}>
                       <tr className="group border-b border-slate-100 hover:bg-slate-50/60">
-                        <td className="px-3 py-1.5 text-center text-slate-500">
+                        <td className="px-2 py-1.5 text-center text-slate-500">
                           {breakdown ? (
                             <button
                               type="button"
@@ -75,6 +99,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                         <td className="px-3 py-1.5">
                           <p className="text-slate-900">{item.name}</p>
                           <p className="text-xs text-slate-500">{item.ahspId ? `AHSP ${item.code}` : 'Item manual'}</p>
+                          {isOutdated(item, breakdown) && !isOpen && <OutdatedBadge onClick={() => actions.toggle(item.id)} />}
                         </td>
                         <td className="px-1 py-1.5">
                           <NumberCell
@@ -84,7 +109,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                             onCommit={(v) => actions.commit(item, { volume: v })}
                           />
                         </td>
-                        <td className="px-3 py-1.5 text-slate-600">{item.unit}</td>
+                        <td className="px-2 py-1.5 text-slate-600">{item.unit}</td>
                         <td className="px-1 py-1.5 text-right tabular-nums text-slate-700">
                           {item.ahspId ? (
                             <span className="px-2">{rupiah(item.unitPrice)}</span>
@@ -100,7 +125,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                           )}
                         </td>
                         <td className="px-3 py-1.5 text-right font-medium tabular-nums text-navy-900">{rupiah(item.subtotal)}</td>
-                        <td className="px-2 py-1.5 text-right">
+                        <td className="px-1 py-1.5 text-right">
                           <ActionMenu items={menuFor(item)} label={`Aksi untuk ${item.name}`} />
                         </td>
                       </tr>
@@ -147,6 +172,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                       <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
                         {angka(item.volume)} {item.unit} × {rupiah(item.unitPrice)}
                       </span>
+                      {isOutdated(item, item.ahspId ? ahspBreakdown[String(item.ahspId)] : null) && <OutdatedBadge />}
                     </span>
                     <span className="shrink-0 text-sm font-semibold tabular-nums text-navy-900">{rupiah(item.subtotal)}</span>
                   </button>
@@ -165,7 +191,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
 
 /** Rincian AHSP satu item (upah/bahan/alat × volume) yang bisa dibuka dari tabel. */
 function BreakdownRow({ item, breakdown, onReprice }) {
-  const outdated = Math.abs(breakdown.unitPrice - item.unitPrice) >= 0.01;
+  const outdated = isOutdated(item, breakdown);
   return (
     <tr className="border-b border-slate-100 bg-slate-50/70">
       <td />
@@ -185,7 +211,7 @@ function BreakdownRow({ item, breakdown, onReprice }) {
               {breakdown.lines.map((line) => (
                 <tr key={line.code}>
                   <td className="px-3 py-1.5 text-slate-800">
-                    <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium uppercase text-slate-600">{RESOURCE_TYPE_LABEL[line.type]}</span>
+                    <span className="mr-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium uppercase text-slate-600">{RESOURCE_TYPE_LABEL[line.type]}</span>
                     {line.name}
                   </td>
                   <td className="px-3 py-1.5 text-right tabular-nums text-slate-700">

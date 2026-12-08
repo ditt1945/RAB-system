@@ -45,6 +45,19 @@ export default function ResourceManager({ resources, canEdit }) {
     startTransition(() => router.refresh());
   };
 
+  // Sama seperti daftar kategori: Enter simpan, Esc batal
+  const keys = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancel();
+    } else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && e.target.type !== 'checkbox' && e.target.tagName !== 'BUTTON') {
+      e.preventDefault();
+      save();
+    }
+  };
+  // Selama satu baris diedit, baris lain dan tombol Tambah dikunci supaya isian tidak terbuang
+  const locked = working || editing !== null;
+
   const remove = async (r) => {
     if (working) return;
     const yes = await confirm({ title: `Hapus "${r.name}"?`, message: 'Sumber daya yang masih dipakai AHSP tidak bisa dihapus.' });
@@ -59,9 +72,9 @@ export default function ResourceManager({ resources, canEdit }) {
   };
 
   const editRow = (
-    <tr className="bg-brand-50/60">
+    <tr className="bg-brand-50/60" onKeyDown={keys}>
       <td className="px-3 py-2">
-        <input className={inputClass} value={editing?.code ?? ''} onChange={field('code')} placeholder="M.20" aria-label="Kode" />
+        <input className={inputClass} value={editing?.code ?? ''} onChange={field('code')} placeholder="M.20" aria-label="Kode" autoFocus />
       </td>
       <td className="space-y-1 px-3 py-2">
         <input className={inputClass} value={editing?.name ?? ''} onChange={field('name')} placeholder="Nama" aria-label="Nama" />
@@ -103,7 +116,7 @@ export default function ResourceManager({ resources, canEdit }) {
     <Card
       actions={
         canEdit && (
-          <button type="button" onClick={() => setEditing({ ...EMPTY, id: 'new' })} className={buttonClass.primary}>
+          <button type="button" onClick={() => setEditing({ ...EMPTY, id: 'new' })} disabled={locked} className={buttonClass.primary}>
             <Plus className="h-4 w-4" /> Tambah
           </button>
         )
@@ -111,7 +124,48 @@ export default function ResourceManager({ resources, canEdit }) {
     >
       <div className="space-y-4">
         <Alert>{error}</Alert>
-        <div className="-mx-5 overflow-x-auto">
+        {/* ── HP: kartu per sumber daya ── */}
+        <div className="-mx-5 divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+          {editing?.id === 'new' && <EditCard editing={editing} field={field} setEditing={setEditing} onSave={save} onCancel={cancel} onKeyDown={keys} working={working} />}
+          {TYPES.map((type) => (
+            <section key={type}>
+              <h3 className="bg-slate-50 px-4 py-2 text-xs font-semibold uppercase text-brand-700">{RESOURCE_TYPE_LABEL[type]}</h3>
+              <ul className="divide-y divide-slate-100">
+                {resources
+                  .filter((r) => r.type === type)
+                  .map((r) =>
+                    editing?.id === r.id ? (
+                      <li key={r.id}>
+                        <EditCard editing={editing} field={field} setEditing={setEditing} onSave={save} onCancel={cancel} onKeyDown={keys} working={working} />
+                      </li>
+                    ) : (
+                      <li key={r.id} className={`flex items-start justify-between gap-3 px-4 py-3 ${r.isActive ? '' : 'opacity-50'}`}>
+                        <div className="min-w-0">
+                          <p className="text-sm text-slate-900">{r.name}</p>
+                          <p className="text-xs text-slate-500">
+                            {r.code} · {rupiah(r.unitPrice)}/{r.unit} · dipakai {r._count.components} AHSP{r.isActive ? '' : ' · nonaktif'}
+                          </p>
+                        </div>
+                        {canEdit && (
+                          <div className="flex shrink-0 gap-1">
+                            <button type="button" onClick={() => { setError(null); startEdit(r); }} disabled={locked} className={buttonClass.ghost} aria-label={`Edit ${r.name}`}>
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button type="button" onClick={() => remove(r)} disabled={locked} className={buttonClass.ghost} aria-label={`Hapus ${r.name}`}>
+                              <Trash2 className="h-4 w-4 text-red-600" />
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    ),
+                  )}
+              </ul>
+            </section>
+          ))}
+        </div>
+
+        {/* ── Laptop: tabel ── */}
+        <div className="-mx-5 hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="border-y border-slate-200 bg-navy-50 text-left text-xs font-semibold uppercase tracking-wide text-navy-800">
               <tr>
@@ -143,7 +197,7 @@ export default function ResourceManager({ resources, canEdit }) {
                           <td className="px-3 py-2 font-mono text-xs text-slate-600">{r.code}</td>
                           <td className="px-3 py-2">
                             <p className="text-slate-900">{r.name}</p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-xs text-slate-500">
                               {r.source || 'Sumber tidak dicatat'}
                               {r.effectiveDate ? ` · berlaku ${tanggal(r.effectiveDate)}` : ''} · dipakai {r._count.components} AHSP
                             </p>
@@ -155,10 +209,10 @@ export default function ResourceManager({ resources, canEdit }) {
                           <td className="px-3 py-2">
                             {canEdit && (
                               <div className="flex justify-end gap-1">
-                                <button type="button" onClick={() => { setError(null); startEdit(r); }} disabled={working} className={buttonClass.ghost} title="Edit" aria-label={`Edit ${r.name}`}>
+                                <button type="button" onClick={() => { setError(null); startEdit(r); }} disabled={locked} className={buttonClass.ghost} title="Edit" aria-label={`Edit ${r.name}`}>
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
-                                <button type="button" onClick={() => remove(r)} disabled={working} className={buttonClass.ghost} title="Hapus" aria-label={`Hapus ${r.name}`}>
+                                <button type="button" onClick={() => remove(r)} disabled={locked} className={buttonClass.ghost} title="Hapus" aria-label={`Hapus ${r.name}`}>
                                   <Trash2 className="h-3.5 w-3.5 text-red-600" />
                                 </button>
                               </div>
@@ -175,5 +229,43 @@ export default function ResourceManager({ resources, canEdit }) {
       </div>
       {confirmDialog}
     </Card>
+  );
+}
+
+/** Form edit sumber daya versi HP (kolom bertumpuk). */
+function EditCard({ editing, field, setEditing, onSave, onCancel, onKeyDown, working }) {
+  return (
+    <div className="space-y-2 bg-brand-50/60 px-4 py-3" onKeyDown={onKeyDown}>
+      <div className="grid grid-cols-2 gap-2">
+        <input className={inputClass} value={editing.code ?? ''} onChange={field('code')} placeholder="Kode, mis. M.20" aria-label="Kode" />
+        <select className={inputClass} value={editing.type} onChange={field('type')} aria-label="Jenis">
+          {TYPES.map((t) => (
+            <option key={t} value={t}>
+              {RESOURCE_TYPE_LABEL[t]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <input className={inputClass} value={editing.name ?? ''} onChange={field('name')} placeholder="Nama" aria-label="Nama" />
+      <div className="grid grid-cols-[6rem_1fr] gap-2">
+        <input className={inputClass} value={editing.unit ?? ''} onChange={field('unit')} placeholder="Satuan" aria-label="Satuan" />
+        <MoneyInput value={editing.unitPrice ?? ''} onChange={(v) => setEditing((e) => ({ ...e, unitPrice: v }))} aria-label="Harga" />
+      </div>
+      <input className={inputClass} value={editing.source ?? ''} onChange={field('source')} placeholder="Sumber harga (opsional)" aria-label="Sumber harga" />
+      <div className="flex items-center justify-between gap-2">
+        <input type="date" className={`${inputClass} max-w-44`} value={editing.effectiveDate ?? ''} onChange={field('effectiveDate')} aria-label="Tanggal berlaku" />
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          <input type="checkbox" checked={!!editing.isActive} onChange={field('isActive')} className="accent-brand-600" /> Aktif
+        </label>
+      </div>
+      <div className="flex justify-end gap-2 pt-1">
+        <button type="button" onClick={onCancel} className={buttonClass.secondary}>
+          Batal
+        </button>
+        <button type="button" onClick={onSave} disabled={working} className={buttonClass.primary}>
+          <Check className="h-4 w-4" /> Simpan
+        </button>
+      </div>
+    </div>
   );
 }

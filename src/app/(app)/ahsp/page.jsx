@@ -94,7 +94,7 @@ export default async function AhspListPage({ searchParams }) {
                             <Link href={`/ahsp/${a.id}`} className="text-slate-900 after:absolute after:inset-0 group-hover:text-brand-700">
                               {a.name}
                             </Link>
-                            {!a.isActive && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">nonaktif</span>}
+                            {!a.isActive && <span className="ml-2 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">nonaktif</span>}
                           </td>
                           <td className="px-3 py-2.5 text-center text-slate-600">{a.unit}</td>
                           <td className="px-5 py-2.5 text-right font-medium tabular-nums text-navy-900">{rupiah(a.unitPrice)}</td>

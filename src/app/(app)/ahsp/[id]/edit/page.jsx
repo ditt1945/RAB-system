@@ -9,7 +9,7 @@ import AhspForm from '../../AhspForm';
 export const metadata = { title: 'Edit AHSP - Sistem RAB Kontraktor' };
 
 export default async function EditAhspPage({ params }) {
-  const user = await requirePageUser({ admin: true });
+  await requirePageUser({ admin: true });
   const { id } = await params;
   const ahspId = parseId(id);
   const ahsp = ahspId && (await prisma.ahsp.findUnique({ where: { id: ahspId }, include: ahspInclude }));

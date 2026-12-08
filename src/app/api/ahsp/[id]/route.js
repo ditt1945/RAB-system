@@ -6,10 +6,11 @@ import { ahspSchema } from '@/lib/validation/schemas';
 
 const NOT_FOUND = 'AHSP tidak ditemukan';
 
-// Detail AHSP + rincian perhitungan (upah, bahan, alat, overhead, HSP)
-export const GET = withUser(async (_req, { params }) => {
+// Detail AHSP + rincian perhitungan (upah, bahan, alat, overhead, HSP).
+// AHSP nonaktif hanya bisa dibuka admin, sama seperti di daftar katalog.
+export const GET = withUser(async (_req, { params }, user) => {
   const found = await findAhspWithPrice(parseId(params.id));
-  if (!found) return fail(NOT_FOUND, 404);
+  if (!found || (!found.ahsp.isActive && !user.isAdmin)) return fail(NOT_FOUND, 404);
   return ok({ data: { ...found.ahsp, price: found.price } });
 });
 

@@ -7,12 +7,22 @@ const NOT_FOUND = 'Kategori tidak ditemukan';
 export const PUT = withUser(
   async (req, { params }) => {
     const id = parseId(params.id);
-    if (!id || !(await prisma.ahspCategory.findUnique({ where: { id } }))) return fail(NOT_FOUND, 404);
+    const old = id && (await prisma.ahspCategory.findUnique({ where: { id } }));
+    if (!old) return fail(NOT_FOUND, 404);
 
     const parsed = categorySchema.safeParse(await readJson(req));
     if (!parsed.success) return validationFailed(parsed.error);
 
-    const data = await prisma.ahspCategory.update({ where: { id }, data: parsed.data });
+    // Nama kelompok di RAB adalah salinan nama kategori. Kalau kategori diganti nama, kelompok item
+    // ber-AHSP dari kategori ini ikut diganti, supaya urutannya di RAB/PDF tetap mengikuti urutan kategori.
+    // Kelompok yang diberi nama sendiri oleh estimator (mis. "Lantai 2") tidak disentuh.
+    const data = await prisma.$transaction(async (tx) => {
+      const updated = await tx.ahspCategory.update({ where: { id }, data: parsed.data });
+      if (updated.name !== old.name) {
+        await tx.rabItem.updateMany({ where: { groupName: old.name, ahsp: { categoryId: id } }, data: { groupName: updated.name } });
+      }
+      return updated;
+    });
     return ok({ message: 'Kategori berhasil diperbarui', data });
   },
   { admin: true },
