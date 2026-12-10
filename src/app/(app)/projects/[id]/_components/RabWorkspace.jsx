@@ -249,7 +249,7 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
           <span aria-hidden>/</span>
           <span className="truncate text-slate-700">Susun RAB</span>
         </nav>
-        <ProjectSteps current="rab" projectId={projectId} hasItems={!isEmpty} onDataClick={() => editProject()} />
+        <ProjectSteps current="rab" projectId={projectId} hasItems={!isEmpty} onDataClick={() => editProject()} onPreviewClick={goToPreview} />
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

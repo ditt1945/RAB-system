@@ -81,7 +81,7 @@ export default function LoginForm({ demos = [], callbackUrl = '/dashboard' }) {
               </button>
             ))}
           </div>
-          <p className="mt-2 text-center text-[11px] text-slate-500">Hanya muncul saat development (npm run dev)</p>
+          <p className="mt-2 text-center text-xs text-slate-500">Hanya muncul saat development (npm run dev)</p>
         </div>
       )}
     </form>

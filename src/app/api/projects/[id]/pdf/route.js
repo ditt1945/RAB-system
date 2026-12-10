@@ -24,7 +24,8 @@ export const GET = withUser(async (req, { params }, user) => {
     composition: version === 'internal' ? rab.composition : null,
   });
   const slug = rab.project.projectName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 60) || 'proyek';
-  const filename = `RAB_${slug}${version === 'client' ? '_klien' : ''}_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const todayWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+  const filename = `RAB_${slug}${version === 'client' ? '_klien' : ''}_${todayWib}.pdf`;
   const download = searchParams.get('download') === '1';
 
   return new Response(buffer, {
