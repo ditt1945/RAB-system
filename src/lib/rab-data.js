@@ -2,6 +2,7 @@
 // Semua query proyek WAJIB menyertakan createdBy agar data antar pengguna tidak bocor.
 import { prisma } from '@/lib/prisma';
 import { serialize } from '@/lib/api';
+import { isProjectLocked } from '@/lib/format';
 import {
   alignCompositionWithMaterials,
   calculateAhspPrice,
@@ -31,9 +32,8 @@ export function findOwnedProject(projectId, userId) {
   return prisma.project.findFirst({ where: { id: projectId, createdBy: userId } });
 }
 
-/** Proyek berstatus Selesai dikunci: RAB-nya tidak boleh berubah sampai statusnya diubah lagi. */
-export const isProjectLocked = (project) => project?.status === 'completed';
-export const LOCKED_MESSAGE = 'Proyek sudah Selesai, jadi RAB dikunci. Ubah status proyek dulu kalau masih perlu mengubahnya.';
+export { isProjectLocked };
+export const LOCKED_MESSAGE = 'Proyek berstatus Selesai atau Dibatalkan, jadi RAB dikunci. Ubah status proyek dulu kalau masih perlu mengubahnya.';
 
 /** AHSP lengkap + harga satuan terkini, atau null. */
 export async function findAhspWithPrice(ahspId) {

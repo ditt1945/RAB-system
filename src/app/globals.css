@@ -77,5 +77,21 @@ input[type="number"] {
 /* Cetak dokumen RAB dari halaman preview: kertas A4 dengan margin tetap */
 @page {
   size: A4;
-  margin: 15mm 12mm;
+  margin: 15mm 12mm 16mm;
+
+  /* Nomor halaman di kanan bawah, sama seperti PDF */
+  @bottom-right {
+    content: 'Halaman ' counter(page) ' dari ' counter(pages);
+    font-family: var(--font-geist-sans), Arial, sans-serif;
+    font-size: 8pt;
+    color: #666;
+  }
+}
+
+@media print {
+  /* Latar abu-abu aplikasi tidak ikut tercetak di sisa halaman terakhir */
+  html,
+  body {
+    background: #fff !important;
+  }
 }

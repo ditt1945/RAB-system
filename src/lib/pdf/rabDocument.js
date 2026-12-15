@@ -1,7 +1,7 @@
 // Generator PDF RAB (A4 portrait). Isi sama persis dengan halaman preview:
 // data berasal dari loadProjectRab() → { project, groups, summary, company, preparedBy }.
 import PDFDocument from 'pdfkit';
-import { angka, rupiah, tanggal, terbilang } from '@/lib/format';
+import { angka, porsi, rupiah, tanggal, terbilang } from '@/lib/format';
 
 const MARGIN = 40;
 const COLUMNS = [
@@ -71,13 +71,17 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
 
     // ── Tabel ──────────────────────────────────────────────────────────
     const drawRow = (cells, { bold = false, fill = null, header = false } = {}) => {
-      doc.font(bold || header ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+      const setFont = () => doc.font(bold || header ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+      setFont();
       const heights = COLUMNS.map((col) => doc.heightOfString(String(cells[col.key] ?? ''), { width: col.width - PAD * 2 }));
       const height = Math.max(...heights) + PAD * 2;
 
       if (doc.y + height > bottom()) {
         doc.addPage();
-        if (!header) drawHeader();
+        if (!header) {
+          drawHeader();
+          setFont(); // judul kolom memakai huruf tebal; kembalikan huruf baris ini
+        }
       }
       const y = doc.y;
       if (fill) doc.rect(left, y, TABLE_WIDTH, height).fill(fill).fillColor('#000');
@@ -94,13 +98,17 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
 
     // Baris yang menggabungkan kolom kiri (label) dan kolom Jumlah
     const drawSpanRow = (label, value, { bold = false, fill = null, repeatHeader = true } = {}) => {
-      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+      const setFont = () => doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.5);
+      setFont();
       const labelWidth = TABLE_WIDTH - COLUMNS.at(-1).width;
       const height =
         Math.max(doc.heightOfString(label, { width: labelWidth - PAD * 2 }), doc.heightOfString(value, { width: COLUMNS.at(-1).width - PAD * 2 })) + PAD * 2;
       if (doc.y + height > bottom()) {
         doc.addPage();
-        if (repeatHeader) drawHeader();
+        if (repeatHeader) {
+          drawHeader();
+          setFont();
+        }
       }
       const y = doc.y;
       if (fill) doc.rect(left, y, TABLE_WIDTH, height).fill(fill).fillColor('#000');
@@ -115,9 +123,31 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
     const drawHeader = () =>
       drawRow(Object.fromEntries(COLUMNS.map((c) => [c.key, c.label])), { header: true, fill: '#e5e7eb' });
 
+    // Judul kelompok: huruf di kolom No, nama kelompok membentang sampai kolom Jumlah.
+    // Kalau sisa halaman tidak cukup untuk judul + satu item, kelompok dimulai di halaman berikutnya.
+    const drawGroupRow = (letter, name) => {
+      doc.font('Helvetica-Bold').fontSize(8.5);
+      const noWidth = COLUMNS[0].width;
+      const nameWidth = TABLE_WIDTH - noWidth;
+      const height = doc.heightOfString(name, { width: nameWidth - PAD * 2 }) + PAD * 2;
+      if (doc.y + height + 28 > bottom()) {
+        doc.addPage();
+        drawHeader();
+        doc.font('Helvetica-Bold').fontSize(8.5);
+      }
+      const y = doc.y;
+      doc.rect(left, y, TABLE_WIDTH, height).fill('#f3f4f6').fillColor('#000');
+      doc.rect(left, y, noWidth, height).lineWidth(0.5).strokeColor('#666').stroke();
+      doc.rect(left + noWidth, y, nameWidth, height).stroke();
+      doc.text(String(letter), left + PAD, y + PAD, { width: noWidth - PAD * 2, align: 'center' });
+      doc.text(name, left + noWidth + PAD, y + PAD, { width: nameWidth - PAD * 2, align: 'left' });
+      doc.x = left;
+      doc.y = y + height;
+    };
+
     drawHeader();
     groups.forEach((group, groupIndex) => {
-      drawRow({ no: LETTERS[groupIndex] ?? groupIndex + 1, name: group.name.toUpperCase() }, { bold: true, fill: '#f3f4f6' });
+      drawGroupRow(LETTERS[groupIndex] ?? groupIndex + 1, group.name.toUpperCase());
       group.items.forEach((item, index) => {
         drawRow({
           no: index + 1,
@@ -133,21 +163,26 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
     });
 
     // ── Rekapitulasi ───────────────────────────────────────────────────
-    doc.moveDown(0.6);
-    drawSpanRow('JUMLAH HARGA PEKERJAAN', rupiah(summary.itemsSubtotal), { bold: true });
-    if (summary.discountAmount > 0) drawSpanRow('Diskon', `- ${rupiah(summary.discountAmount)}`);
-    if (summary.serviceFee > 0) drawSpanRow('Biaya Jasa', rupiah(summary.serviceFee));
-    if (summary.marginAmount > 0) drawSpanRow(`Margin ${angka(summary.marginPercent, 2)}%`, rupiah(summary.marginAmount));
-    drawSpanRow('Dasar Pengenaan Pajak (DPP)', rupiah(summary.dpp));
-    drawSpanRow(`PPN ${angka(summary.taxPercent, 2)}%`, rupiah(summary.taxAmount));
-    drawSpanRow('JUMLAH TOTAL', rupiah(summary.total), { bold: true });
-    drawSpanRow('DIBULATKAN', rupiah(summary.grandTotal), { bold: true, fill: '#e5e7eb' });
+    // Rekap, terbilang, dan tanda tangan tidak terpisah halaman (sama seperti tampilan cetak)
+    const recap = [
+      ['JUMLAH HARGA PEKERJAAN', rupiah(summary.itemsSubtotal), { bold: true }],
+      summary.discountAmount > 0 && ['Diskon', `- ${rupiah(summary.discountAmount)}`],
+      summary.serviceFee > 0 && ['Biaya Jasa', rupiah(summary.serviceFee)],
+      summary.marginAmount > 0 && [`Margin ${angka(summary.marginPercent, 2)}%`, rupiah(summary.marginAmount)],
+      ['Dasar Pengenaan Pajak (DPP)', rupiah(summary.dpp)],
+      [`PPN ${angka(summary.taxPercent, 2)}%`, rupiah(summary.taxAmount)],
+      ['JUMLAH TOTAL', rupiah(summary.total), { bold: true }],
+      ['DIBULATKAN', rupiah(summary.grandTotal), { bold: true, fill: '#e5e7eb' }],
+    ].filter(Boolean);
+    const SIGN_HEIGHT = 130;
+    if (doc.y + 8 + recap.length * 17 + 20 + SIGN_HEIGHT > bottom()) doc.addPage();
+    else doc.moveDown(0.6);
+    for (const [label, value, options] of recap) drawSpanRow(label, value, { ...options, repeatHeader: false });
 
     doc.moveDown(0.5);
     doc.font('Helvetica-Oblique').fontSize(9).text(`Terbilang: ${terbilang(summary.grandTotal)}`, left, doc.y, { width: TABLE_WIDTH });
 
     // ── Tanda tangan: kiri pemilik/klien (menyetujui), kanan pembuat RAB ─
-    if (doc.y + 120 > bottom()) doc.addPage();
     doc.moveDown(2);
     const signWidth = 200;
     const rightX = left + TABLE_WIDTH - signWidth;
@@ -184,11 +219,12 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
       const cols = [
         { label: 'No', width: 26, align: 'center' },
         { label: 'Kode', width: 58, align: 'left' },
-        { label: 'Nama Bahan', width: 189, align: 'left' },
+        { label: 'Nama Bahan', width: 167, align: 'left' },
         { label: 'Jumlah', width: 70, align: 'right' },
         { label: 'Sat.', width: 40, align: 'center' },
-        { label: 'Harga Satuan', width: 66, align: 'right' },
-        { label: 'Perkiraan Biaya', width: 66, align: 'right' },
+        { label: 'Harga Satuan', width: 72, align: 'right' },
+        // Selebar kolom Jumlah tabel utama, supaya garis baris total lampiran sejajar
+        { label: 'Perkiraan Biaya', width: COLUMNS.at(-1).width, align: 'right' },
       ];
       const header = () => row(cols.map((c) => c.label), { bold: true, fill: '#e5e7eb', isHeader: true });
       const row = (cells, { bold = false, fill = null, isHeader = false } = {}) => {
@@ -232,7 +268,7 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
         ['Item manual (di luar AHSP)', composition.manual, composition.manualPercent],
       ].filter(([, value]) => value > 0);
       for (const [label, value, percent] of parts) {
-        drawSpanRow(`${label} (${angka(percent, 1)}%)`, rupiah(value), { repeatHeader: false });
+        drawSpanRow(`${label} (${porsi(percent, value)})`, rupiah(value), { repeatHeader: false });
       }
       drawSpanRow('JUMLAH HARGA PEKERJAAN', rupiah(composition.total), { bold: true, repeatHeader: false });
     }

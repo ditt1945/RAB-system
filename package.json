@@ -18,6 +18,7 @@
     "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "decimal.js": "^10.6.0",
+    "exceljs": "^4.4.0",
     "lucide-react": "^1.67.0",
     "mariadb": "^3.5.4",
     "next": "^16.4.6",

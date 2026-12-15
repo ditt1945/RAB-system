@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { ArrowRight, SlidersHorizontal } from 'lucide-react';
-import { angka, rupiah, terbilang } from '@/lib/format';
+import { angka, porsi, rupiah, terbilang } from '@/lib/format';
 import { buttonClass } from '@/components/ui';
 
 const PARTS = [
@@ -58,7 +58,7 @@ export default function RabSummary({ summary, composition, itemCount, projectId,
                   <span className={`h-2 w-2 rounded-full ${color}`} /> {label}
                 </span>
                 <span className="tabular-nums text-slate-700">
-                  {angka(composition[`${key}Percent`], 1)}% · {rupiah(composition[key])}
+                  {porsi(composition[`${key}Percent`], composition[key])} · {rupiah(composition[key])}
                 </span>
               </li>
             ))}

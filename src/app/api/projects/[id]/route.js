@@ -19,10 +19,10 @@ export const PUT = withUser(async (req, { params }, user) => {
   const parsed = projectSchema.safeParse(await readJson(req));
   if (!parsed.success) return validationFailed(parsed.error);
 
-  // Proyek yang tetap Selesai: data umum boleh dirapikan, tetapi angka RAB (diskon, jasa, margin, PPN) dikunci
+  // Proyek yang tetap Selesai/Dibatalkan: data umum boleh dirapikan, tetapi angka RAB (diskon, jasa, margin, PPN) dikunci
   if (isProjectLocked(project) && isProjectLocked(parsed.data)) {
     const changed = COST_FIELDS.some((key) => parsed.data[key] !== undefined && Number(parsed.data[key]) !== Number(project[key]));
-    if (changed) return fail('Proyek sudah Selesai, jadi diskon, jasa, margin, dan PPN dikunci. Ubah status proyek dulu kalau masih perlu mengubahnya.', 409);
+    if (changed) return fail('Proyek berstatus Selesai atau Dibatalkan, jadi diskon, jasa, margin, dan PPN dikunci. Ubah status proyek dulu kalau masih perlu mengubahnya.', 409);
   }
 
   const data = await prisma.project.update({ where: { id: project.id }, data: parsed.data });

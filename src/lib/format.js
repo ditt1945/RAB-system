@@ -19,6 +19,11 @@ export function angka(value, maxDigits = 3) {
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: maxDigits }).format(Number(value) || 0);
 }
 
+/** Persentase porsi 1 desimal. Porsi yang ada tetapi terlalu kecil ditulis "<0,1%", bukan "0%". */
+export function porsi(percent, value) {
+  return Number(value) > 0 && Number(percent) === 0 ? '<0,1%' : `${angka(percent, 1)}%`;
+}
+
 /**
  * Teks angka yang diketik pengguna → number, atau null kalau bukan angka.
  * Format Indonesia: koma = desimal, titik = ribuan ("1.234,5", "1.500" = 1500).
@@ -84,6 +89,10 @@ export const STATUS_LABEL = {
   completed: 'Selesai',
   cancelled: 'Dibatalkan',
 };
+
+/** Proyek Selesai atau Dibatalkan dikunci: RAB-nya tidak boleh berubah sampai statusnya diubah lagi. */
+export const LOCKED_STATUSES = ['completed', 'cancelled'];
+export const isProjectLocked = (project) => LOCKED_STATUSES.includes(project?.status);
 
 export const RESOURCE_TYPE_LABEL = { upah: 'Upah', bahan: 'Bahan', alat: 'Alat' };
 

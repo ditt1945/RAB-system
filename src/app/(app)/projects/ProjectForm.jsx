@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import { api } from '@/lib/client';
-import { STATUS_LABEL } from '@/lib/format';
+import { isProjectLocked, STATUS_LABEL } from '@/lib/format';
 import { Alert, buttonClass, Card, Field, inputClass } from '@/components/ui';
 import { DateInput, MoneyInput, SuffixInput } from '@/components/inputs';
 
@@ -46,6 +46,8 @@ export default function ProjectForm({ project, onDone, onCancel, inModal = false
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const setValue = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+  // Sama dengan aturan server: selama proyek tetap Selesai/Dibatalkan, angka RAB tidak bisa diubah
+  const costLocked = isEdit && isProjectLocked(project) && isProjectLocked(form);
   const costErrors = ['rabDiscount', 'rabServiceFee', 'targetMarginPercent', 'rabTaxPercent'].some((k) => errors[k]);
 
   const handleSubmit = async (e) => {
@@ -131,19 +133,25 @@ export default function ProjectForm({ project, onDone, onCancel, inModal = false
           <ChevronDown className="h-5 w-5 shrink-0 text-slate-500 transition group-open:rotate-180" />
         </summary>
         <div className="border-t border-slate-200 p-4">
-          <p className="mb-4 text-[13px] text-slate-600">Overhead & keuntungan sudah termasuk di harga AHSP. Isi margin hanya bila perlu tambahan.</p>
+          {costLocked ? (
+            <p className="mb-4 rounded-lg bg-slate-50 px-3 py-2 text-[13px] text-slate-700" role="note">
+              Proyek berstatus {STATUS_LABEL[form.status]}, jadi pengaturan biaya dikunci. Ubah status di atas ke Perencanaan atau Berjalan untuk mengubahnya.
+            </p>
+          ) : (
+            <p className="mb-4 text-[13px] text-slate-600">Overhead & keuntungan sudah termasuk di harga AHSP. Isi margin hanya bila perlu tambahan.</p>
+          )}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Diskon" error={errors.rabDiscount}>
-              <MoneyInput value={form.rabDiscount} onChange={setValue('rabDiscount')} />
+              <MoneyInput value={form.rabDiscount} onChange={setValue('rabDiscount')} disabled={costLocked} />
             </Field>
             <Field label="Biaya jasa" error={errors.rabServiceFee}>
-              <MoneyInput value={form.rabServiceFee} onChange={setValue('rabServiceFee')} />
+              <MoneyInput value={form.rabServiceFee} onChange={setValue('rabServiceFee')} disabled={costLocked} />
             </Field>
             <Field label="Margin tambahan" error={errors.targetMarginPercent}>
-              <SuffixInput suffix="%" value={form.targetMarginPercent} onChange={set('targetMarginPercent')} />
+              <SuffixInput suffix="%" value={form.targetMarginPercent} onChange={set('targetMarginPercent')} disabled={costLocked} />
             </Field>
             <Field label="PPN" error={errors.rabTaxPercent} hint="Jasa konstruksi umumnya 11%">
-              <SuffixInput suffix="%" value={form.rabTaxPercent} onChange={set('rabTaxPercent')} />
+              <SuffixInput suffix="%" value={form.rabTaxPercent} onChange={set('rabTaxPercent')} disabled={costLocked} />
             </Field>
           </div>
         </div>

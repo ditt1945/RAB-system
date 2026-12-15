@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, CircleAlert, FileDown, LayoutTemplate, ListPlus, Lock, Pencil, RefreshCw, SlidersHorizontal, Sparkles, Table2 } from 'lucide-react';
 import { api } from '@/lib/client';
-import { rupiah, tanggal } from '@/lib/format';
-import { calculateCostComposition, calculateProjectSummary } from '@/lib/calculations/rab';
+import { isProjectLocked, rupiah, STATUS_LABEL, tanggal } from '@/lib/format';
+import { alignCompositionWithMaterials, calculateCostComposition, calculateMaterialNeeds, calculateProjectSummary } from '@/lib/calculations/rab';
 import { buttonClass, Card, StatusBadge } from '@/components/ui';
 import { ActionMenu, Sheet } from '@/components/overlay';
 import { useToast } from '@/components/toast';
@@ -19,6 +19,7 @@ import QuickAdd from './QuickAdd';
 import ItemSheet from './ItemSheet';
 import AiSheet from './AiSheet';
 import TemplateSheet from './TemplateSheet';
+import MaterialNeeds from './MaterialNeeds';
 
 const UNDO_MS = 5000;
 
@@ -31,17 +32,31 @@ const itemBody = (item, patch = {}) => ({
   ...patch,
 });
 
+/** Kebutuhan material dari item yang tampil, memakai rincian AHSP yang sudah ada di halaman. */
+const materialNeedsOf = (items, ahspBreakdown) =>
+  calculateMaterialNeeds(
+    items
+      .filter((item) => item.ahspId && ahspBreakdown[String(item.ahspId)])
+      .map((item) => ({
+        volume: item.volume,
+        components: ahspBreakdown[String(item.ahspId)].lines.map((line) => ({
+          coefficient: line.coefficient,
+          resource: { id: line.code, code: line.code, name: line.name, unit: line.unit, type: line.type, unitPrice: line.unitPrice },
+        })),
+      })),
+  );
+
 /**
  * Halaman kerja "Susun RAB": header & aksi, tabel/kartu item, rekap, dan panel-panel
  * (tambah/ubah item, saran AI, template). Data dibaca server; setelah perubahan halaman di-refresh.
  */
-export default function RabWorkspace({ projectId, project, groups, itemCount, summary, composition, ahspBreakdown, catalog, history, templates, children }) {
+export default function RabWorkspace({ projectId, project, groups, itemCount, summary, composition, materials, ahspBreakdown, catalog, history, templates }) {
   const router = useRouter();
   const toast = useToast();
   const dialogs = useAppDialogs();
   const editProject = (openCosts = false) => dialogs.openProject({ project, openCosts });
-  // Proyek Selesai: RAB hanya bisa dibaca (API juga menolak perubahan) sampai statusnya diubah lagi
-  const locked = project.status === 'completed';
+  // Proyek Selesai/Dibatalkan: RAB hanya bisa dibaca (API juga menolak perubahan) sampai statusnya diubah lagi
+  const locked = isProjectLocked(project);
   const [pending, startTransition] = useTransition();
   const [sheet, setSheet] = useState(null); // { type: 'add'|'edit'|'ai'|'template'|'summary', item?, group? }
   const [hidden, setHidden] = useState(() => new Set()); // item yang sedang menunggu dihapus (bisa dibatalkan)
@@ -70,7 +85,11 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
         rabTaxPercent: project.rabTaxPercent,
       })
     : summary;
-  const shownComposition = hidden.size ? calculateCostComposition(visibleItems, new Map(Object.entries(ahspBreakdown))) : composition;
+  // Lampiran material dan komposisi ikut dihitung ulang dengan cara yang sama seperti server,
+  // supaya porsi bahan tetap sama dengan total material selama jendela "Batalkan".
+  const shownMaterials = hidden.size ? { ...materialNeedsOf(visibleItems, ahspBreakdown), staleCount: outdatedCount } : materials;
+  const liveComposition = hidden.size ? calculateCostComposition(visibleItems, new Map(Object.entries(ahspBreakdown))) : null;
+  const shownComposition = !liveComposition ? composition : outdatedCount === 0 ? alignCompositionWithMaterials(liveComposition, shownMaterials.total) : liveComposition;
   const refresh = useCallback(() => startTransition(() => router.refresh()), [router]);
   const close = () => setSheet(null);
 
@@ -286,7 +305,9 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
             {locked ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700" role="status">
                 <Lock className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
-                <span className="min-w-0 flex-1">Proyek sudah Selesai, jadi RAB dikunci dan hanya bisa dilihat. Ubah status proyek kalau masih perlu mengubahnya.</span>
+                <span className="min-w-0 flex-1">
+                  Proyek berstatus {STATUS_LABEL[project.status]}, jadi RAB dikunci dan hanya bisa dilihat. Ubah status proyek kalau masih perlu mengubahnya.
+                </span>
                 <button type="button" onClick={() => editProject()} className="font-semibold text-brand-700 underline-offset-2 hover:underline">
                   Ubah status
                 </button>
@@ -329,7 +350,7 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
             )}
           </Card>
 
-          {children}
+          <MaterialNeeds materials={shownMaterials} />
         </div>
 
         <aside className="hidden xl:block">

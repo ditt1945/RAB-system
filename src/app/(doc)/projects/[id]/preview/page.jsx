@@ -5,7 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth';
 import { parseId } from '@/lib/api';
 import { loadProjectRab } from '@/lib/rab-data';
-import { angka, rupiah, tanggal, terbilang } from '@/lib/format';
+import { angka, porsi, rupiah, tanggal, terbilang } from '@/lib/format';
 import ProjectSteps from '@/components/ProjectSteps';
 import PdfButton from '@/components/PdfButton';
 import PrintButton from './PrintButton';
@@ -13,7 +13,9 @@ import PrintButton from './PrintButton';
 export const metadata = { title: 'Preview RAB - Sistem RAB Kontraktor' };
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const cell = 'border border-slate-400 px-2 py-1';
+const cell = 'border border-slate-400 px-1.5 py-[3px]';
+// Tabel dokumen sedikit lebih kecil dari teks lain supaya uraian pekerjaan muat satu baris
+const tableClass = 'w-full border-collapse text-[11px]';
 const VERSIONS = [
   { key: 'internal', label: 'Internal', hint: 'Dengan lampiran kebutuhan material dan komposisi biaya.' },
   { key: 'client', label: 'Untuk klien', hint: 'RAB dan rekap saja, tanpa lampiran internal.' },
@@ -142,22 +144,22 @@ export default async function PreviewPage({ params, searchParams }) {
           {isEmpty ? (
             <p className="rounded border border-dashed border-slate-400 p-6 text-center text-slate-500">RAB masih kosong.</p>
           ) : (
-            <table className="w-full border-collapse">
+            <table className={tableClass}>
               <thead className="bg-slate-200">
                 <tr>
                   <th className={`${cell} w-8`}>No</th>
-                  <th className={`${cell} w-20`}>Kode</th>
+                  <th className={`${cell} w-[68px]`}>Kode</th>
                   <th className={cell}>Uraian Pekerjaan</th>
-                  <th className={`${cell} w-16`}>Volume</th>
-                  <th className={`${cell} w-12`}>Sat.</th>
-                  <th className={`${cell} w-28`}>Harga Satuan</th>
-                  <th className={`${cell} w-28`}>Jumlah</th>
+                  <th className={`${cell} w-14`}>Volume</th>
+                  <th className={`${cell} w-10`}>Sat.</th>
+                  <th className={`${cell} w-[98px]`}>Harga Satuan</th>
+                  <th className={`${cell} w-[106px]`}>Jumlah</th>
                 </tr>
               </thead>
               <tbody>
                 {groups.map((group, gi) => (
                   <Fragment key={group.name}>
-                    <tr className="bg-slate-100 font-bold">
+                    <tr className="break-after-avoid bg-slate-100 font-bold">
                       <td className={`${cell} text-center`}>{LETTERS[gi] ?? gi + 1}</td>
                       <td className={cell} colSpan={6}>
                         {group.name.toUpperCase()}
@@ -166,7 +168,7 @@ export default async function PreviewPage({ params, searchParams }) {
                     {group.items.map((item, i) => (
                       <tr key={item.id} className="break-inside-avoid">
                         <td className={`${cell} text-center`}>{i + 1}</td>
-                        <td className={cell}>{item.code || '-'}</td>
+                        <td className={`${cell} tabular-nums`}>{item.code || '-'}</td>
                         <td className={cell}>{item.name}</td>
                         <td className={`${cell} text-right tabular-nums`}>{angka(item.volume)}</td>
                         <td className={`${cell} text-center`}>{item.unit}</td>
@@ -174,7 +176,7 @@ export default async function PreviewPage({ params, searchParams }) {
                         <td className={`${cell} text-right tabular-nums`}>{rupiah(item.subtotal)}</td>
                       </tr>
                     ))}
-                    <tr className="font-semibold">
+                    <tr className="break-inside-avoid break-before-avoid font-semibold">
                       <td className={`${cell} text-right`} colSpan={6}>
                         Jumlah {group.name}
                       </td>
@@ -186,32 +188,35 @@ export default async function PreviewPage({ params, searchParams }) {
             </table>
           )}
 
-          <table className="mt-4 w-full border-collapse break-inside-avoid">
-            <tbody>
-              {recap.map(([label, value, strong]) => (
-                <tr key={label} className={strong ? 'font-bold' : ''}>
-                  <td className={`${cell} text-right`}>{label}</td>
-                  <td className={`${cell} w-28 text-right tabular-nums`}>{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-2 italic">Terbilang: {terbilang(summary.grandTotal)}</p>
+          {/* Rekap, terbilang, dan tanda tangan tidak terpisah halaman */}
+          <div className="break-inside-avoid">
+            <table className={`mt-4 ${tableClass}`}>
+              <tbody>
+                {recap.map(([label, value, strong]) => (
+                  <tr key={label} className={`${strong ? 'font-bold' : ''} ${label === 'DIBULATKAN' ? 'bg-slate-200' : ''}`}>
+                    <td className={`${cell} text-right`}>{label}</td>
+                    <td className={`${cell} w-[106px] text-right tabular-nums`}>{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 italic">Terbilang: {terbilang(summary.grandTotal)}</p>
 
-          <div className="mt-10 grid grid-cols-2 gap-8 break-inside-avoid text-center">
-            <div>
-              <p>&nbsp;</p>
-              <p>Disetujui oleh,</p>
-              <p>Pemilik / Klien</p>
-              <p className="mt-16 font-bold underline">{project.approvedBy || project.clientName}</p>
-            </div>
-            <div>
-              <p>
-                {project.location || '..................'}, {tanggal(new Date())}
-              </p>
-              <p>Dibuat oleh,</p>
-              <p>{company?.companyName || ' '}</p>
-              <p className="mt-16 font-bold underline">{preparedBy}</p>
+            <div className="mt-10 grid grid-cols-2 gap-8 text-center">
+              <div>
+                <p>&nbsp;</p>
+                <p>Disetujui oleh,</p>
+                <p>Pemilik / Klien</p>
+                <p className="mt-16 font-bold underline">{project.approvedBy || project.clientName}</p>
+              </div>
+              <div>
+                <p>
+                  {project.location || '..................'}, {tanggal(new Date())}
+                </p>
+                <p>Dibuat oleh,</p>
+                <p>{company?.companyName || ' '}</p>
+                <p className="mt-16 font-bold underline">{preparedBy}</p>
+              </div>
             </div>
           </div>
 
@@ -219,27 +224,27 @@ export default async function PreviewPage({ params, searchParams }) {
             <section className="mt-10 break-before-page">
               <h2 className="text-center text-sm font-bold">LAMPIRAN: PERKIRAAN KEBUTUHAN MATERIAL</h2>
               <p className="mb-3 text-center text-[11px] text-slate-600">
-                Dihitung dari koefisien bahan AHSP × volume pekerjaan (item manual tidak termasuk). Harga bahan sesuai master harga saat ini.
+                {project.projectName}. Dihitung dari koefisien bahan AHSP × volume pekerjaan (item manual tidak termasuk). Harga bahan sesuai master harga saat dokumen dibuat.
                 {materials.staleCount > 0 &&
                   ` Catatan: ${materials.staleCount} item RAB masih memakai harga AHSP lama, jadi total lampiran bisa berbeda dari porsi bahan di RAB.`}
               </p>
-              <table className="w-full border-collapse">
+              <table className={tableClass}>
                 <thead className="bg-slate-200">
                   <tr>
                     <th className={`${cell} w-8`}>No</th>
-                    <th className={`${cell} w-20`}>Kode</th>
+                    <th className={`${cell} w-[68px]`}>Kode</th>
                     <th className={cell}>Nama Bahan</th>
                     <th className={`${cell} w-20`}>Jumlah</th>
                     <th className={`${cell} w-12`}>Sat.</th>
-                    <th className={`${cell} w-24`}>Harga Satuan</th>
-                    <th className={`${cell} w-28`}>Perkiraan Biaya</th>
+                    <th className={`${cell} w-[98px]`}>Harga Satuan</th>
+                    <th className={`${cell} w-[106px]`}>Perkiraan Biaya</th>
                   </tr>
                 </thead>
                 <tbody>
                   {materials.items.map((m, i) => (
                     <tr key={m.resourceId} className="break-inside-avoid">
                       <td className={`${cell} text-center`}>{i + 1}</td>
-                      <td className={cell}>{m.code}</td>
+                      <td className={`${cell} tabular-nums`}>{m.code}</td>
                       <td className={cell}>{m.name}</td>
                       <td className={`${cell} text-right tabular-nums`}>{angka(m.quantity)}</td>
                       <td className={`${cell} text-center`}>{m.unit}</td>
@@ -261,19 +266,19 @@ export default async function PreviewPage({ params, searchParams }) {
           {internal && compositionRows.length > 0 && (
             <section className="mt-8 break-inside-avoid">
               <h2 className="mb-2 text-center text-sm font-bold">KOMPOSISI BIAYA PEKERJAAN</h2>
-              <table className="w-full border-collapse">
+              <table className={tableClass}>
                 <tbody>
                   {compositionRows.map(([label, key]) => (
                     <tr key={key}>
                       <td className={`${cell} text-right`}>
-                        {label} ({angka(composition[`${key}Percent`], 1)}%)
+                        {label} ({porsi(composition[`${key}Percent`], composition[key])})
                       </td>
-                      <td className={`${cell} w-28 text-right tabular-nums`}>{rupiah(composition[key])}</td>
+                      <td className={`${cell} w-[106px] text-right tabular-nums`}>{rupiah(composition[key])}</td>
                     </tr>
                   ))}
                   <tr className="font-bold">
                     <td className={`${cell} text-right`}>JUMLAH HARGA PEKERJAAN</td>
-                    <td className={`${cell} w-28 text-right tabular-nums`}>{rupiah(composition.total)}</td>
+                    <td className={`${cell} w-[106px] text-right tabular-nums`}>{rupiah(composition.total)}</td>
                   </tr>
                 </tbody>
               </table>

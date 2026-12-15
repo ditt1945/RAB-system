@@ -167,6 +167,29 @@ export const ahspSchema = z.object({
     .refine((list) => new Set(list.map((c) => c.resourceId)).size === list.length, 'Sumber daya tidak boleh dobel'),
 });
 
+// Hasil tinjauan import pricelist: harga yang diperbarui dan sumber daya baru
+export const pricelistApplySchema = z
+  .object({
+    source: optionalText(255),
+    updates: z
+      .array(z.object({ resourceId: idString, unitPrice: rupiah('Harga') }))
+      .max(500)
+      .default([])
+      .refine((list) => new Set(list.map((u) => u.resourceId)).size === list.length, 'Satu sumber daya dipilih untuk lebih dari satu baris pricelist'),
+    creates: z
+      .array(
+        z.object({
+          name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(255),
+          type: z.enum(['upah', 'bahan', 'alat'], { message: 'Jenis harus upah, bahan, atau alat' }),
+          unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50),
+          unitPrice: rupiah('Harga'),
+        }),
+      )
+      .max(500)
+      .default([]),
+  })
+  .refine((v) => v.updates.length + v.creates.length > 0, 'Pilih minimal satu baris');
+
 // ── AI ────────────────────────────────────────────────────────────────
 export const aiRecommendSchema = z.object({
   prompt: z.string().trim().min(8, 'Deskripsi minimal 8 karakter').max(2000, 'Deskripsi maksimal 2000 karakter'),

@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // pdfkit membaca file font bawaan dari node_modules, jadi jangan di-bundle
-  serverExternalPackages: ['pdfkit'],
+  // pdfkit membaca file font bawaan dari node_modules, jadi jangan di-bundle; exceljs juga dipakai apa adanya
+  serverExternalPackages: ['pdfkit', 'exceljs'],
   // Indikator dev Next.js di pojok bawah disembunyikan supaya tidak menutupi tampilan saat demo
   devIndicators: false,
   poweredByHeader: false,

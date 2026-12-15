@@ -23,7 +23,7 @@ export const GET = withUser(async (_req, { params }, user) => {
 export const POST = withUser(async (req, { params }, user) => {
   const project = await findOwnedProject(parseId(params.id), user.id);
   if (!project) return fail('Proyek tidak ditemukan', 404);
-  // Proyek Selesai: saran AI tidak bisa dimasukkan ke RAB, jadi jangan habiskan kuota AI
+  // Proyek terkunci (Selesai/Dibatalkan): saran AI tidak bisa dimasukkan ke RAB, jadi jangan habiskan kuota AI
   if (isProjectLocked(project)) return fail(LOCKED_MESSAGE, 409);
 
   // Batasi biaya API: maksimal 20 permintaan AI per jam per pengguna

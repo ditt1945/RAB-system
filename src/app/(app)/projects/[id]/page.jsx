@@ -6,7 +6,6 @@ import { loadProjectRab } from '@/lib/rab-data';
 import { listAhsp } from '@/lib/ahsp';
 import { RAB_TEMPLATES } from '@/lib/templates';
 import RabWorkspace from './_components/RabWorkspace';
-import MaterialNeeds from './_components/MaterialNeeds';
 
 export const metadata = { title: 'Susun RAB - Sistem RAB Kontraktor' };
 
@@ -36,13 +35,12 @@ export default async function ProjectRabPage({ params }) {
         itemCount={items.length}
         summary={summary}
         composition={composition}
+        materials={materials}
         ahspBreakdown={ahspBreakdown}
         catalog={catalog}
         history={history.map((h) => ({ ...h, id: h.id.toString(), createdAt: h.createdAt.toISOString(), acceptedAt: h.acceptedAt?.toISOString() ?? null }))}
         templates={RAB_TEMPLATES.map(({ key, name, description, items: list }) => ({ key, name, description, count: list.length }))}
-      >
-        <MaterialNeeds materials={materials} />
-      </RabWorkspace>
+      />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
-import { Calculator, ChevronRight, PlusCircle, Search } from 'lucide-react';
+import { Calculator, ChevronRight, FileSpreadsheet, PlusCircle, Search } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { listAhsp } from '@/lib/ahsp';
@@ -10,6 +10,7 @@ import FilterForm from '@/components/FilterForm';
 import { buttonClass, Card, EmptyState, inputClass, PageHeader } from '@/components/ui';
 import AhspTabs from './AhspTabs';
 import AhspDialogButton from './AhspDialogButton';
+import AhspImportButton from './AhspImportButton';
 import { serialize } from '@/lib/api';
 
 export const metadata = { title: 'Master AHSP - Sistem RAB Kontraktor' };
@@ -39,9 +40,14 @@ export default async function AhspListPage({ searchParams }) {
         description="Analisa Harga Satuan Pekerjaan: harga per satuan pekerjaan = koefisien × harga upah, bahan, dan alat, ditambah overhead & keuntungan."
         actions={
           user.isAdmin && (
-            <AhspDialogButton categories={serialize(categories)} resources={serialize(resources)} className={buttonClass.primary}>
-              <PlusCircle className="h-4 w-4" /> Tambah AHSP
-            </AhspDialogButton>
+            <div className="flex flex-wrap gap-2">
+              <AhspImportButton className={buttonClass.secondary}>
+                <FileSpreadsheet className="h-4 w-4" /> Import Excel
+              </AhspImportButton>
+              <AhspDialogButton categories={serialize(categories)} resources={serialize(resources)} className={buttonClass.primary}>
+                <PlusCircle className="h-4 w-4" /> Tambah AHSP
+              </AhspDialogButton>
+            </div>
           )
         }
       />
