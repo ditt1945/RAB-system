@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, CircleAlert, FileDown, LayoutTemplate, ListPlus, Pencil, RefreshCw, SlidersHorizontal, Sparkles, Table2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, FileDown, LayoutTemplate, ListPlus, Lock, Pencil, RefreshCw, SlidersHorizontal, Sparkles, Table2 } from 'lucide-react';
 import { api } from '@/lib/client';
 import { rupiah, tanggal } from '@/lib/format';
 import { calculateCostComposition, calculateProjectSummary } from '@/lib/calculations/rab';
@@ -40,6 +40,8 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
   const toast = useToast();
   const dialogs = useAppDialogs();
   const editProject = (openCosts = false) => dialogs.openProject({ project, openCosts });
+  // Proyek Selesai: RAB hanya bisa dibaca (API juga menolak perubahan) sampai statusnya diubah lagi
+  const locked = project.status === 'completed';
   const [pending, startTransition] = useTransition();
   const [sheet, setSheet] = useState(null); // { type: 'add'|'edit'|'ai'|'template'|'summary', item?, group? }
   const [hidden, setHidden] = useState(() => new Set()); // item yang sedang menunggu dihapus (bisa dibatalkan)
@@ -231,9 +233,9 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
 
   const moreMenu = [
     { label: 'Ubah data proyek', icon: Pencil, onClick: () => editProject() },
-    { label: 'Diskon, jasa, margin, PPN', icon: SlidersHorizontal, onClick: () => editProject(true) },
-    { label: 'Tambah dari template', icon: LayoutTemplate, onClick: () => setSheet({ type: 'template' }) },
-    items.some((i) => i.ahspId) && { label: 'Perbarui semua harga dari AHSP', icon: RefreshCw, onClick: () => actions.reprice(null) },
+    !locked && { label: 'Diskon, jasa, margin, PPN', icon: SlidersHorizontal, onClick: () => editProject(true) },
+    !locked && { label: 'Tambah dari template', icon: LayoutTemplate, onClick: () => setSheet({ type: 'template' }) },
+    !locked && items.some((i) => i.ahspId) && { label: 'Perbarui semua harga dari AHSP', icon: RefreshCw, onClick: () => actions.reprice(null) },
     !isEmpty && { label: 'Export PDF untuk klien', icon: FileDown, onClick: () => pdf('client') },
     !isEmpty && { label: 'Export PDF internal (+ lampiran)', icon: FileDown, onClick: () => pdf('internal') },
   ];
@@ -263,9 +265,11 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => setSheet({ type: 'ai' })} className={buttonClass.secondary}>
-            <Sparkles className="h-4 w-4 text-brand-600" /> Saran AI
-          </button>
+          {!locked && (
+            <button type="button" onClick={() => setSheet({ type: 'ai' })} className={buttonClass.secondary}>
+              <Sparkles className="h-4 w-4 text-brand-600" /> Saran AI
+            </button>
+          )}
           {!isEmpty && (
             <Link href={`/projects/${projectId}/preview`} onClick={goToPreview} className={buttonClass.primary}>
               Lanjut ke preview <ArrowRight className="h-4 w-4" />
@@ -279,16 +283,26 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-5">
           <Card bodyClassName="p-0" className={pending ? 'opacity-80 transition-opacity' : ''}>
-            <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1">
-                <QuickAdd catalog={catalog} onAdd={addItem} />
+            {locked ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-700" role="status">
+                <Lock className="h-4 w-4 shrink-0 text-slate-500" aria-hidden />
+                <span className="min-w-0 flex-1">Proyek sudah Selesai, jadi RAB dikunci dan hanya bisa dilihat. Ubah status proyek kalau masih perlu mengubahnya.</span>
+                <button type="button" onClick={() => editProject()} className="font-semibold text-brand-700 underline-offset-2 hover:underline">
+                  Ubah status
+                </button>
               </div>
-              <button type="button" onClick={() => setSheet({ type: 'add' })} className={`${buttonClass.secondary} shrink-0`}>
-                <ListPlus className="h-4 w-4" /> Item manual / lengkap
-              </button>
-            </div>
+            ) : (
+              <div className="flex flex-col gap-2 border-b border-slate-200 p-3 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <QuickAdd catalog={catalog} onAdd={addItem} />
+                </div>
+                <button type="button" onClick={() => setSheet({ type: 'add' })} className={`${buttonClass.secondary} shrink-0`}>
+                  <ListPlus className="h-4 w-4" /> Item manual / lengkap
+                </button>
+              </div>
+            )}
 
-            {outdatedCount > 0 && (
+            {!locked && outdatedCount > 0 && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" role="status">
                 <CircleAlert className="h-4 w-4 shrink-0 text-amber-700" aria-hidden />
                 <span className="min-w-0 flex-1">
@@ -300,13 +314,15 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
               </div>
             )}
 
-            {isEmpty ? (
+            {isEmpty && locked ? (
+              <p className="p-8 text-center text-sm text-slate-600">RAB proyek ini masih kosong.</p>
+            ) : isEmpty ? (
               <StartOptions onTemplate={() => setSheet({ type: 'template' })} onAi={() => setSheet({ type: 'ai' })} onCatalog={() => setSheet({ type: 'add' })} />
             ) : (
-              <RabTable groups={groups} hidden={hidden} expanded={expanded} ahspBreakdown={ahspBreakdown} actions={actions} />
+              <RabTable groups={groups} hidden={hidden} expanded={expanded} ahspBreakdown={ahspBreakdown} actions={actions} locked={locked} />
             )}
 
-            {!isEmpty && (
+            {!isEmpty && !locked && (
               <p className="hidden border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500 md:block">
                 Klik angka volume untuk mengubahnya langsung (Enter simpan, Esc batal). Klik ▸ untuk melihat rincian AHSP. Harga AHSP dikunci saat item ditambahkan.
               </p>
@@ -320,7 +336,7 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
           <div className="sticky top-6 max-h-[calc(100vh-3rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
             <h2 className="mb-3 text-sm font-semibold text-navy-900">Rekapitulasi</h2>
             {/* Tombol "Lanjut ke preview" sudah ada di header, jadi tidak diulang di sini */}
-            <RabSummary summary={shownSummary} composition={shownComposition} itemCount={visibleCount} onEditCosts={() => editProject(true)} />
+            <RabSummary summary={shownSummary} composition={shownComposition} itemCount={visibleCount} onEditCosts={locked ? undefined : () => editProject(true)} />
           </div>
         </aside>
       </div>
@@ -374,10 +390,14 @@ export default function RabWorkspace({ projectId, project, groups, itemCount, su
           composition={shownComposition}
           itemCount={visibleCount}
           projectId={projectId}
-          onEditCosts={() => {
-            close();
-            editProject(true);
-          }}
+          onEditCosts={
+            locked
+              ? undefined
+              : () => {
+                  close();
+                  editProject(true);
+                }
+          }
         />
       </Sheet>
     </>

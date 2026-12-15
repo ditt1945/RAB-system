@@ -79,6 +79,13 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
     return q ? catalog.filter((a) => `${a.code} ${a.name} ${a.categoryName}`.toLowerCase().includes(q)) : catalog;
   }, [catalog, query]);
 
+  // Pesan error satu kolom hilang begitu kolom itu diubah
+  const clearError = (key) => setErrors((current) => (current[key] ? { ...current, [key]: undefined } : current));
+  const setManualField = (key, value) => {
+    setManual((current) => ({ ...current, [key]: value }));
+    clearError(key);
+  };
+
   const choose = (ahsp) => {
     setSelected(ahsp);
     setError(null);
@@ -90,9 +97,17 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
     setError(null);
     setErrors({});
     if (!isEdit && isAhsp && !selected) return setError('Pilih pekerjaan dari katalog dulu');
-    if (volume.trim() === '') return setErrors({ volume: ['Volume wajib diisi'] });
+    // Semua kolom wajib diperiksa sekaligus, supaya pengguna tidak memperbaiki satu per satu
+    const found = {};
+    if (!isAhsp) {
+      if (manual.name.trim().length < 2) found.name = ['Uraian pekerjaan minimal 2 karakter'];
+      if (manual.unit.trim() === '') found.unit = ['Satuan wajib diisi'];
+      if (manual.unitPrice === '' || manual.unitPrice == null) found.unitPrice = ['Harga satuan wajib diisi'];
+    }
     const vol = parsedVolume;
-    if (vol === null) return setErrors({ volume: ['Volume harus angka, mis. 12,5'] });
+    if (volume.trim() === '') found.volume = ['Volume wajib diisi'];
+    else if (vol === null) found.volume = ['Volume harus angka, mis. 12,5'];
+    if (Object.keys(found).length) return setErrors(found);
     const body = isEdit
       ? { ahspId: item.ahspId, volume: vol, groupName, ...(item.ahspId ? {} : manual) }
       : isAhsp
@@ -187,13 +202,13 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
       {!isAhsp && (
         <div className="grid grid-cols-2 gap-3">
           <Field label="Uraian pekerjaan" required error={errors.name} className="col-span-2">
-            <input className={inputClass} value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} placeholder="Mobilisasi & demobilisasi alat" />
+            <input className={inputClass} value={manual.name} onChange={(e) => setManualField('name', e.target.value)} placeholder="Mobilisasi & demobilisasi alat" />
           </Field>
           <Field label="Satuan" required error={errors.unit}>
-            <input className={inputClass} value={manual.unit} onChange={(e) => setManual({ ...manual, unit: e.target.value })} placeholder="ls, m2, unit" />
+            <input className={inputClass} value={manual.unit} onChange={(e) => setManualField('unit', e.target.value)} placeholder="ls, m2, unit" />
           </Field>
           <Field label="Harga satuan" required error={errors.unitPrice}>
-            <MoneyInput value={manual.unitPrice} onChange={(v) => setManual({ ...manual, unitPrice: v })} />
+            <MoneyInput value={manual.unitPrice} onChange={(v) => setManualField('unitPrice', v)} />
           </Field>
         </div>
       )}
@@ -205,7 +220,10 @@ function ItemForm({ mode, item, presetGroup, catalog, groupNames, onClose, onSub
             inputMode="decimal"
             className={`${inputClass} text-right tabular-nums`}
             value={volume}
-            onChange={(e) => setVolume(e.target.value)}
+            onChange={(e) => {
+              setVolume(e.target.value);
+              clearError('volume');
+            }}
             placeholder="0"
           />
         </Field>

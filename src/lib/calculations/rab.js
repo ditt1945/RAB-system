@@ -158,6 +158,31 @@ export function calculateCostComposition(items, priceByAhsp) {
 }
 
 /**
+ * Samakan porsi bahan di komposisi biaya dengan total lampiran kebutuhan material.
+ * Lampiran menghitung dari jumlah bahan yang dibulatkan 3 desimal, komposisi dari harga per satuan,
+ * jadi keduanya bisa selisih beberapa rupiah. Supaya dokumen tidak memuat dua angka bahan yang berbeda,
+ * porsi bahan mengikuti lampiran dan selisih pembulatannya masuk ke overhead & profit
+ * (jumlah semua porsi tetap = jumlah harga pekerjaan).
+ * Hanya untuk selisih pembulatan (maksimal 0,1%); selisih lebih besar berarti datanya memang berbeda dan dibiarkan.
+ */
+export function alignCompositionWithMaterials(composition, materialsTotal) {
+  const target = d(materialsTotal);
+  const delta = d(composition.bahan).minus(target);
+  if (delta.isZero() || delta.abs().greaterThan(target.times(0.001))) return composition;
+  const overhead = money(d(composition.overhead).plus(delta));
+  if (overhead.isNegative()) return composition;
+  const total = d(composition.total);
+  const percent = (value) => (total.isZero() ? 0 : value.dividedBy(total).times(100).toDecimalPlaces(1).toNumber());
+  return {
+    ...composition,
+    bahan: money(target).toNumber(),
+    bahanPercent: percent(target),
+    overhead: overhead.toNumber(),
+    overheadPercent: percent(overhead),
+  };
+}
+
+/**
  * Kebutuhan material (bahan) dari pekerjaan AHSP.
  * Jumlah bahan = Σ (koefisien bahan × volume pekerjaan), dijumlahkan per jenis bahan.
  *

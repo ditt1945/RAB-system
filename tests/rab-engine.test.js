@@ -4,6 +4,7 @@ import {
   calculateRabItemSubtotal,
   calculateProjectSummary,
   calculateMaterialNeeds,
+  alignCompositionWithMaterials,
   calculateCostComposition,
   groupRabItems,
   LIMITS,
@@ -171,6 +172,20 @@ describe('Komposisi biaya', () => {
     const price = { upah: 50, bahan: 50, alat: 0, overhead: 0, unitPrice: 100 };
     const result = calculateCostComposition([{ ahspId: 7, volume: 1, unitPrice: 80 }], new Map([['7', price]]));
     expect([result.upah, result.bahan, result.total]).toEqual([40, 40, 80]);
+  });
+});
+
+describe('Komposisi mengikuti lampiran material', () => {
+  const composition = { upah: 500, bahan: 1000.58, alat: 0, overhead: 150, manual: 0, total: 1650.58, upahPercent: 30.3, bahanPercent: 60.6, alatPercent: 0, overheadPercent: 9.1, manualPercent: 0 };
+
+  it('selisih pembulatan: bahan = total lampiran, selisih masuk overhead, total tetap', () => {
+    const result = alignCompositionWithMaterials(composition, 1000);
+    expect([result.bahan, result.overhead, result.total]).toEqual([1000, 150.58, 1650.58]);
+    expect(result.upah + result.bahan + result.overhead).toBeCloseTo(result.total, 2);
+  });
+
+  it('selisih besar (data memang berbeda) dibiarkan apa adanya', () => {
+    expect(alignCompositionWithMaterials(composition, 900)).toBe(composition);
   });
 });
 

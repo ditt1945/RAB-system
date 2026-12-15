@@ -66,16 +66,18 @@ export default function RabSummary({ summary, composition, itemCount, projectId,
         </div>
       )}
 
-      {showActions && (
+      {showActions && (onEditCosts || (projectId && itemCount > 0)) && (
         <div className="space-y-2 border-t border-slate-200 pt-3">
           {projectId && itemCount > 0 && (
             <Link href={`/projects/${projectId}/preview`} className={`${buttonClass.primary} w-full`}>
               Lanjut ke preview <ArrowRight className="h-4 w-4" />
             </Link>
           )}
-          <button type="button" onClick={onEditCosts} className={`${buttonClass.secondary} w-full`}>
-            <SlidersHorizontal className="h-4 w-4" /> Diskon, jasa, margin, PPN
-          </button>
+          {onEditCosts && (
+            <button type="button" onClick={onEditCosts} className={`${buttonClass.secondary} w-full`}>
+              <SlidersHorizontal className="h-4 w-4" /> Diskon, jasa, margin, PPN
+            </button>
+          )}
         </div>
       )}
     </div>

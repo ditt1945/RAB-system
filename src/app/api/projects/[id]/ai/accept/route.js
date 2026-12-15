@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { fail, ok, parseId, readJson, validationFailed, withUser } from '@/lib/api';
-import { buildRabItemData, findOwnedProject, nextSortOrder } from '@/lib/rab-data';
+import { buildRabItemData, findOwnedProject, isProjectLocked, LOCKED_MESSAGE, nextSortOrder } from '@/lib/rab-data';
 import { aiAcceptSchema } from '@/lib/validation/schemas';
 
 class AlreadyAccepted extends Error {}
@@ -11,6 +11,7 @@ class AlreadyAccepted extends Error {}
 export const POST = withUser(async (req, { params }, user) => {
   const project = await findOwnedProject(parseId(params.id), user.id);
   if (!project) return fail('Proyek tidak ditemukan', 404);
+  if (isProjectLocked(project)) return fail(LOCKED_MESSAGE, 409);
 
   const parsed = aiAcceptSchema.safeParse(await readJson(req));
   if (!parsed.success) return validationFailed(parsed.error);

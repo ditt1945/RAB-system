@@ -3,6 +3,7 @@
 import { prisma } from '@/lib/prisma';
 import { serialize } from '@/lib/api';
 import {
+  alignCompositionWithMaterials,
   calculateAhspPrice,
   calculateCostComposition,
   calculateMaterialNeeds,
@@ -29,6 +30,10 @@ export function findOwnedProject(projectId, userId) {
   if (projectId == null) return null;
   return prisma.project.findFirst({ where: { id: projectId, createdBy: userId } });
 }
+
+/** Proyek berstatus Selesai dikunci: RAB-nya tidak boleh berubah sampai statusnya diubah lagi. */
+export const isProjectLocked = (project) => project?.status === 'completed';
+export const LOCKED_MESSAGE = 'Proyek sudah Selesai, jadi RAB dikunci. Ubah status proyek dulu kalau masih perlu mengubahnya.';
 
 /** AHSP lengkap + harga satuan terkini, atau null. */
 export async function findAhspWithPrice(ahspId) {
@@ -184,7 +189,9 @@ export async function loadProjectRab(projectId, userId) {
     ),
     staleCount,
   };
-  const composition = calculateCostComposition(items, priceByAhsp);
+  // Selama tidak ada harga lama, porsi bahan disamakan dengan total lampiran material (selisihnya hanya pembulatan)
+  const rawComposition = calculateCostComposition(items, priceByAhsp);
+  const composition = staleCount === 0 ? alignCompositionWithMaterials(rawComposition, materials.total) : rawComposition;
 
   return {
     project: serialize(rest),

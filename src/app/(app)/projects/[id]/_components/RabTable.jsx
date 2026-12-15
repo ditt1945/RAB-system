@@ -32,8 +32,9 @@ function OutdatedBadge({ onClick }) {
  * Tabel RAB per kelompok.
  * Laptop: tabel seperti spreadsheet (volume & harga item manual bisa diketik langsung, baris AHSP bisa dibuka).
  * HP: kartu per item; ketuk untuk mengubah di panel bawah.
+ * locked (proyek Selesai): hanya baca, tanpa sel yang bisa diketik, menu aksi, dan tombol tambah.
  */
-export default function RabTable({ groups, hidden, expanded, ahspBreakdown, actions }) {
+export default function RabTable({ groups, hidden, expanded, ahspBreakdown, actions, locked = false }) {
   // Item yang sedang menunggu dihapus (jendela "Batalkan") tidak tampil dan tidak ikut subtotal kelompok
   const visibleGroups = groups
     .map((g) => {
@@ -102,16 +103,20 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                           {isOutdated(item, breakdown) && !isOpen && <OutdatedBadge onClick={() => actions.toggle(item.id)} />}
                         </td>
                         <td className="px-1 py-1.5">
-                          <NumberCell
-                            key={`v-${item.id}-${item.volume}`}
-                            value={item.volume}
-                            label={`Volume ${item.name}`}
-                            onCommit={(v) => actions.commit(item, { volume: v })}
-                          />
+                          {locked ? (
+                            <span className="block px-2 text-right tabular-nums text-slate-800">{angka(item.volume)}</span>
+                          ) : (
+                            <NumberCell
+                              key={`v-${item.id}-${item.volume}`}
+                              value={item.volume}
+                              label={`Volume ${item.name}`}
+                              onCommit={(v) => actions.commit(item, { volume: v })}
+                            />
+                          )}
                         </td>
                         <td className="px-2 py-1.5 text-slate-600">{item.unit}</td>
                         <td className="px-1 py-1.5 text-right tabular-nums text-slate-700">
-                          {item.ahspId ? (
+                          {item.ahspId || locked ? (
                             <span className="px-2">{rupiah(item.unitPrice)}</span>
                           ) : (
                             <NumberCell
@@ -126,19 +131,21 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                         </td>
                         <td className="px-3 py-1.5 text-right font-medium tabular-nums text-navy-900">{rupiah(item.subtotal)}</td>
                         <td className="px-1 py-1.5 text-right">
-                          <ActionMenu items={menuFor(item)} label={`Aksi untuk ${item.name}`} />
+                          {!locked && <ActionMenu items={menuFor(item)} label={`Aksi untuk ${item.name}`} />}
                         </td>
                       </tr>
-                      {isOpen && breakdown && <BreakdownRow item={item} breakdown={breakdown} onReprice={() => actions.reprice(item)} />}
+                      {isOpen && breakdown && <BreakdownRow item={item} breakdown={breakdown} onReprice={locked ? null : () => actions.reprice(item)} />}
                     </Fragment>
                   );
                 })}
                 <tr className="border-b border-slate-200">
                   <td />
                   <td className="px-3 py-1.5">
-                    <button type="button" onClick={() => actions.addTo(group.name)} className="inline-flex items-center gap-1.5 rounded px-1 py-1 text-[13px] font-medium text-brand-700 hover:bg-brand-50">
-                      <Plus className="h-3.5 w-3.5" /> Tambah pekerjaan
-                    </button>
+                    {!locked && (
+                      <button type="button" onClick={() => actions.addTo(group.name)} className="inline-flex items-center gap-1.5 rounded px-1 py-1 text-[13px] font-medium text-brand-700 hover:bg-brand-50">
+                        <Plus className="h-3.5 w-3.5" /> Tambah pekerjaan
+                      </button>
+                    )}
                   </td>
                   <td colSpan={3} className="px-3 py-1.5 text-right text-xs text-slate-500">
                     Jumlah {group.name}
@@ -166,7 +173,7 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
             <ul className="divide-y divide-slate-100">
               {group.items.map((item) => (
                 <li key={item.id}>
-                  <button type="button" onClick={() => actions.edit(item)} className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-slate-50">
+                  <button type="button" onClick={locked ? undefined : () => actions.edit(item)} disabled={locked} className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-slate-50 disabled:cursor-default disabled:active:bg-transparent">
                     <span className="min-w-0">
                       <span className="block text-sm text-slate-900">{item.name}</span>
                       <span className="mt-0.5 block text-xs tabular-nums text-slate-600">
@@ -179,9 +186,11 @@ export default function RabTable({ groups, hidden, expanded, ahspBreakdown, acti
                 </li>
               ))}
             </ul>
-            <button type="button" onClick={() => actions.addTo(group.name)} className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-brand-700">
-              <Plus className="h-4 w-4" /> Tambah pekerjaan
-            </button>
+            {!locked && (
+              <button type="button" onClick={() => actions.addTo(group.name)} className="flex w-full items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-brand-700">
+                <Plus className="h-4 w-4" /> Tambah pekerjaan
+              </button>
+            )}
           </section>
         ))}
       </div>
@@ -238,7 +247,7 @@ function BreakdownRow({ item, breakdown, onReprice }) {
               Harga AHSP terkini <span className="font-semibold tabular-nums text-navy-900">{rupiah(breakdown.unitPrice)}</span>
               {outdated && <span className="ml-1 text-amber-700">(item memakai {rupiah(item.unitPrice)})</span>}
             </span>
-            {outdated && (
+            {outdated && onReprice && (
               <button type="button" onClick={onReprice} className="inline-flex items-center gap-1 font-medium text-brand-700 hover:underline">
                 <RefreshCw className="h-3.5 w-3.5" /> Pakai harga terkini
               </button>

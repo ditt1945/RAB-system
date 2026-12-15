@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { fail, ok, parseId, readJson, validationFailed, withUser } from '@/lib/api';
-import { findAhspWithPrice, findOwnedProject } from '@/lib/rab-data';
+import { findAhspWithPrice, findOwnedProject, isProjectLocked, LOCKED_MESSAGE } from '@/lib/rab-data';
 import { calculateRabItemSubtotal, LIMITS } from '@/lib/calculations/rab';
 import { repriceSchema } from '@/lib/validation/schemas';
 
@@ -9,6 +9,7 @@ import { repriceSchema } from '@/lib/validation/schemas';
 export const POST = withUser(async (req, { params }, user) => {
   const project = await findOwnedProject(parseId(params.id), user.id);
   if (!project) return fail('Proyek tidak ditemukan', 404);
+  if (isProjectLocked(project)) return fail(LOCKED_MESSAGE, 409);
 
   const parsed = repriceSchema.safeParse(await readJson(req));
   if (!parsed.success) return validationFailed(parsed.error);
