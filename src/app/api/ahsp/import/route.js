@@ -26,7 +26,7 @@ export const GET = withUser(
 // Tanpa confirm=1 file hanya diperiksa dan rincian perubahannya dikembalikan.
 // Dengan confirm=1 dan tanpa kesalahan, semua disimpan dalam satu transaksi. Kalau ada peringatan, perlu acknowledge=1 juga.
 export const POST = withUser(
-  async (req) => {
+  async (req, _ctx, user) => {
     const form = await req.formData().catch(() => null);
     const file = form?.get('file');
     if (!file || typeof file === 'string') return fail('Pilih file Excel (.xlsx) dulu', 422);
@@ -59,7 +59,7 @@ export const POST = withUser(
       return fail(`Ada ${plan.warnings.length} peringatan yang perlu diperiksa dulu sebelum disimpan.`, 422, body);
     }
 
-    await applyAhspImport(plan);
+    await applyAhspImport(plan, { userId: user.id, fileName: file.name });
     const { resourceCreate, resourceUpdate, ahspCreate, ahspUpdate } = plan.summary;
     return ok({
       ...body,

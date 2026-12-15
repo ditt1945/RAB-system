@@ -97,7 +97,7 @@ export default function AhspImportButton({ className, children }) {
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
             <p>
               Unduh file master saat ini, ubah atau tambahkan baris di Excel, lalu unggah kembali. Kode yang sudah ada diperbarui, kode baru ditambahkan, dan data
-              yang tidak ada di file tidak diubah. File unduhan ini juga berguna sebagai cadangan: simpan salinannya sebelum mengimport.
+              yang tidak ada di file tidak diubah. File unduhan ini juga berguna sebagai cadangan. Tiap import tercatat di &ldquo;Riwayat import&rdquo; dan bisa dibatalkan dari sana.
             </p>
             <a href="/api/ahsp/import" download className={`${buttonClass.secondary} mt-3`}>
               <Download className="h-4 w-4" /> Unduh template (master saat ini)

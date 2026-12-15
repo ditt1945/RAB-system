@@ -2,7 +2,7 @@
 
 import { Fragment, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, FileUp, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Check, FileUp, History, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api } from '@/lib/client';
 import { rupiah, RESOURCE_TYPE_LABEL, tanggal } from '@/lib/format';
 import { Alert, buttonClass, Card, inputClass } from '@/components/ui';
@@ -10,6 +10,7 @@ import { MoneyInput } from '@/components/inputs';
 import { useConfirm } from '@/components/overlay';
 import { useToast } from '@/components/toast';
 import PricelistImportButton from './PricelistImportButton';
+import ImportHistoryButton from '../ImportHistoryButton';
 
 const EMPTY = { code: '', name: '', type: 'bahan', unit: '', unitPrice: '', source: '', effectiveDate: '', isActive: true };
 const TYPES = ['upah', 'bahan', 'alat'];
@@ -118,6 +119,9 @@ export default function ResourceManager({ resources, canEdit }) {
       actions={
         canEdit && (
           <div className="flex flex-wrap gap-2">
+            <ImportHistoryButton className={buttonClass.secondary}>
+              <History className="h-4 w-4" /> Riwayat import
+            </ImportHistoryButton>
             <PricelistImportButton resources={resources} disabled={locked} className={buttonClass.secondary}>
               <FileUp className="h-4 w-4" /> Import pricelist
             </PricelistImportButton>

@@ -1,6 +1,7 @@
 // Baca dan tulis file Excel Master AHSP (khusus server). Aturan isinya ada di ahsp-import.js.
 import ExcelJS from 'exceljs';
 import { prisma } from '@/lib/prisma';
+import { captureMaster, recordImport } from '@/lib/import-batch';
 import { cellValue } from '@/lib/excel-cell';
 import { AHSP_COLUMNS, AHSP_SHEET, MAX_IMPORT_ROWS, MAX_OVERHEAD, planAhspImport, RESOURCE_COLUMNS, RESOURCE_SHEET } from '@/lib/ahsp-import';
 
@@ -62,21 +63,25 @@ export async function readAhspImport(buffer) {
  * Sumber daya dan AHSP dicocokkan dengan kodenya; komponen AHSP yang sudah ada diganti dengan isi file.
  * Data yang tidak ada di file, dan baris yang isinya sama dengan master, tidak disentuh.
  */
-export async function applyAhspImport(plan) {
+export async function applyAhspImport(plan, meta = {}) {
   // Bentrok dengan penyimpanan lain yang berjalan bersamaan: ulangi sekali lagi sebelum menyerah
   try {
-    return await applyAhspImportOnce(plan);
+    return await applyAhspImportOnce(plan, meta);
   } catch (error) {
     if (error?.code !== 'P2002' && error?.code !== 'P2034') throw error;
-    return applyAhspImportOnce(plan);
+    return applyAhspImportOnce(plan, meta);
   }
 }
 
-async function applyAhspImportOnce(plan) {
+async function applyAhspImportOnce(plan, { userId, fileName }) {
   const resources = plan.resources.filter((r) => r.action !== 'same');
   const ahsp = plan.ahsp.filter((a) => a.action !== 'same');
   await prisma.$transaction(
     async (tx) => {
+      // Keadaan sebelum import, untuk riwayat (supaya import ini bisa dibatalkan sendiri)
+      const touched = { resourceCodes: resources.map((r) => r.code), ahspCodes: ahsp.map((a) => a.code) };
+      const before = await captureMaster(tx, touched);
+
       for (const { code, name, type, unit, unitPrice } of resources) {
         await tx.resource.upsert({ where: { code }, create: { code, name, type, unit, unitPrice }, update: { name, type, unit, unitPrice } });
       }
@@ -89,6 +94,7 @@ async function applyAhspImportOnce(plan) {
           data: item.components.map((c) => ({ ahspId: saved.id, resourceId: resourceId.get(c.resourceCode.toLowerCase()), coefficient: c.coefficient })),
         });
       }
+      await recordImport(tx, { kind: 'ahsp', fileName, userId, before, after: await captureMaster(tx, touched) });
     },
     { timeout: 120_000, maxWait: 10_000 },
   );

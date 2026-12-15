@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
-import { Calculator, ChevronRight, FileSpreadsheet, PlusCircle, Search } from 'lucide-react';
+import { Calculator, ChevronRight, FileSpreadsheet, History, PlusCircle, Search } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { listAhsp } from '@/lib/ahsp';
@@ -11,6 +11,7 @@ import { buttonClass, Card, EmptyState, inputClass, PageHeader } from '@/compone
 import AhspTabs from './AhspTabs';
 import AhspDialogButton from './AhspDialogButton';
 import AhspImportButton from './AhspImportButton';
+import ImportHistoryButton from './ImportHistoryButton';
 import { serialize } from '@/lib/api';
 
 export const metadata = { title: 'Master AHSP - Sistem RAB Kontraktor' };
@@ -41,6 +42,9 @@ export default async function AhspListPage({ searchParams }) {
         actions={
           user.isAdmin && (
             <div className="flex flex-wrap gap-2">
+              <ImportHistoryButton className={buttonClass.secondary}>
+                <History className="h-4 w-4" /> Riwayat import
+              </ImportHistoryButton>
               <AhspImportButton className={buttonClass.secondary}>
                 <FileSpreadsheet className="h-4 w-4" /> Import Excel
               </AhspImportButton>

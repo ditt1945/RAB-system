@@ -202,7 +202,7 @@ export default function PricelistImportButton({ resources, className, disabled, 
               <a href="/api/ahsp/import" download className="font-medium text-brand-700 underline underline-offset-2">
                 Unduh cadangan master
               </a>{' '}
-              dulu kalau ingin bisa mengembalikan harga lama (cadangan itu bisa diimport lagi lewat tab Analisa).
+              kalau ingin menyimpan salinannya. Import ini tercatat di &ldquo;Riwayat import&rdquo; dan bisa dibatalkan dari sana.
             </span>
           </label>
 

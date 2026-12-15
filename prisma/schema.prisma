@@ -46,6 +46,7 @@ model User {
   companySettings CompanySettings?
   projects        Project[]
   aiRequests      AiRequest[]
+  importBatches   ImportBatch[]
 
   @@map("users")
 }
@@ -214,4 +215,21 @@ model AiRequest {
 
   @@index([projectId, createdAt])
   @@map("ai_requests")
+}
+
+/// Riwayat import Master AHSP (pricelist / Excel). `changes` menyimpan keadaan sebelum & sesudah tiap baris
+/// yang disentuh, supaya satu import bisa dibatalkan tanpa mengganggu import lain.
+model ImportBatch {
+  id         BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  userId     BigInt?   @map("user_id") @db.UnsignedBigInt
+  kind       String    @db.VarChar(20)
+  fileName   String?   @map("file_name") @db.VarChar(255)
+  changes    Json
+  undoneAt   DateTime? @map("undone_at")
+  undoResult Json?     @map("undo_result")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@map("import_batches")
 }

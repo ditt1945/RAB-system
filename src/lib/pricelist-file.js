@@ -1,6 +1,7 @@
 // Baca file pricelist (khusus server): Excel dibaca langsung, PDF dibaca AI. Aturan pembacaan dan pencocokan ada di pricelist.js.
 import ExcelJS from 'exceljs';
 import { prisma } from '@/lib/prisma';
+import { captureMaster, recordImport } from '@/lib/import-batch';
 import { cellValue } from '@/lib/excel-cell';
 import { extractPricelistFromPdf } from '@/lib/ai/gemini';
 import { roundMoney } from '@/lib/calculations/rab';
@@ -107,7 +108,7 @@ export async function applyPricelist(input) {
   }
 }
 
-async function applyPricelistOnce({ updates, creates, source }) {
+async function applyPricelistOnce({ updates, creates, source, userId, fileName }) {
   const today = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()));
   return prisma.$transaction(
     async (tx) => {
@@ -119,6 +120,10 @@ async function applyPricelistOnce({ updates, creates, source }) {
       const clash = creates.map((c) => names.get(c.name.toLowerCase())).find(Boolean);
       if (clash) throw new PricelistFileError(`"${clash.name}" sudah ada di master (${clash.code}). Pasangkan baris itu ke ${clash.code}, jangan ditambah sebagai barang baru.`);
 
+      // Keadaan sebelum import, untuk riwayat (supaya import ini bisa dibatalkan sendiri)
+      const resourceIds = updates.map((u) => BigInt(u.resourceId));
+      const before = await captureMaster(tx, { resourceIds });
+
       for (const { resourceId, unitPrice } of updates) {
         await tx.resource.update({ where: { id: BigInt(resourceId) }, data: { unitPrice, source, effectiveDate: today } });
       }
@@ -129,7 +134,8 @@ async function applyPricelistOnce({ updates, creates, source }) {
         await tx.resource.create({ data: { code, name, type, unit, unitPrice, source, effectiveDate: today } });
         created.push(code);
       }
-      return { updated: updates.length, created };
+      const batchId = await recordImport(tx, { kind: 'pricelist', fileName, userId, before, after: await captureMaster(tx, { resourceIds, resourceCodes: created }) });
+      return { updated: updates.length, created, batchId };
     },
     { timeout: 60_000, maxWait: 10_000 },
   );

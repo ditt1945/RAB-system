@@ -51,7 +51,7 @@ export const POST = withUser(
 // PUT /api/resources/pricelist (JSON: { source, updates, creates })
 // Menyimpan baris yang sudah ditinjau dan dicentang admin.
 export const PUT = withUser(
-  async (req) => {
+  async (req, _ctx, user) => {
     const parsed = pricelistApplySchema.safeParse(await readJson(req));
     if (!parsed.success) {
       const flat = parsed.error.flatten();
@@ -59,7 +59,8 @@ export const PUT = withUser(
       return first ? fail(first, 422) : validationFailed(parsed.error);
     }
     try {
-      const result = await applyPricelist({ ...parsed.data, source: parsed.data.source ?? null });
+      const source = parsed.data.source ?? null;
+      const result = await applyPricelist({ ...parsed.data, source, userId: user.id, fileName: source?.replace(/^Pricelist:\s*/, '') });
       const parts = [result.updated && `${result.updated} harga diperbarui`, result.created.length && `${result.created.length} sumber daya baru ditambahkan`].filter(Boolean);
       return ok({ message: `Pricelist diimport: ${parts.join(', ')}.`, ...result });
     } catch (error) {
