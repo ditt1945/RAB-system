@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/prisma';
 import { fail, ok, parseId, readJson, serialize, validationFailed, withUser } from '@/lib/api';
-import { findOwnedProject, loadAhspMaterials } from '@/lib/rab-data';
+import { findOwnedProject, isProjectLocked, loadAhspMaterials, LOCKED_MESSAGE } from '@/lib/rab-data';
 import { listAhsp } from '@/lib/ahsp';
 import { AiBusyError, AiConfigError, requestAhspSuggestions } from '@/lib/ai/gemini';
 import { hit } from '@/lib/rate-limit';
@@ -23,6 +23,8 @@ export const GET = withUser(async (_req, { params }, user) => {
 export const POST = withUser(async (req, { params }, user) => {
   const project = await findOwnedProject(parseId(params.id), user.id);
   if (!project) return fail('Proyek tidak ditemukan', 404);
+  // Proyek Selesai: saran AI tidak bisa dimasukkan ke RAB, jadi jangan habiskan kuota AI
+  if (isProjectLocked(project)) return fail(LOCKED_MESSAGE, 409);
 
   // Batasi biaya API: maksimal 20 permintaan AI per jam per pengguna
   if (!hit(`ai:${user.id}`, { limit: 20, windowMs: 60 * 60 * 1000 })) {
