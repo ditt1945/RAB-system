@@ -148,6 +148,22 @@ describe('Import Master AHSP dari Excel', () => {
     expect(result.ahsp[0].components).toHaveLength(2);
   });
 
+  it('overhead "10%" diterima; overhead 0,1 (sel berformat persen) dan koefisien "1.000" diberi peringatan', () => {
+    const result = plan({
+      ahspRows: rows([
+        ['A.1', 'Overhead teks', 'm2', 'DIV-01', '10%', 'L.01', 1],
+        ['A.2', 'Overhead persen Excel', 'm2', 'DIV-01', 0.1, 'L.01', 1],
+        ['A.3', 'Koefisien seribu', 'm2', 'DIV-01', 10, 'L.01', '1.000'],
+      ]),
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.ahsp.map((a) => [a.overheadPercent, a.components[0].coefficient])).toEqual([[10, 1], [0.1, 1], [10, 1000]]);
+    expect(messages(result.warnings)).toEqual([
+      'AHSP#3: AHSP A.2: overhead 0,1% sangat kecil. Kalau maksudnya 10% (sel berformat persen di Excel), tulis angkanya 10 tanpa format persen.',
+      'AHSP#4: AHSP A.3: koefisien "1.000" dibaca 1.000 (titik dianggap pemisah ribuan). Kalau maksudnya desimal, pakai koma.',
+    ]);
+  });
+
   it('baris komponen tanpa kode AHSP di atasnya ditolak, dan file kosong diberi tahu', () => {
     expect(plan({ ahspRows: rows([['', '', '', '', '', 'L.01', 1]]) }).errors[0].message).toBe('Kode AHSP wajib diisi di baris pertama setiap pekerjaan');
     expect(plan({}).errors[0].message).toMatch(/File tidak berisi data/);

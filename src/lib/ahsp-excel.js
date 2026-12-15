@@ -63,6 +63,16 @@ export async function readAhspImport(buffer) {
  * Data yang tidak ada di file, dan baris yang isinya sama dengan master, tidak disentuh.
  */
 export async function applyAhspImport(plan) {
+  // Bentrok dengan penyimpanan lain yang berjalan bersamaan: ulangi sekali lagi sebelum menyerah
+  try {
+    return await applyAhspImportOnce(plan);
+  } catch (error) {
+    if (error?.code !== 'P2002' && error?.code !== 'P2034') throw error;
+    return applyAhspImportOnce(plan);
+  }
+}
+
+async function applyAhspImportOnce(plan) {
   const resources = plan.resources.filter((r) => r.action !== 'same');
   const ahsp = plan.ahsp.filter((a) => a.action !== 'same');
   await prisma.$transaction(

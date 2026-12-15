@@ -174,8 +174,8 @@ export default function AhspImportButton({ className, children }) {
                       </li>
                     ))}
                   </ul>
-                  <label className="flex items-start gap-2 border-t border-amber-300 px-3 py-2 font-medium">
-                    <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+                  <label className="flex items-start gap-3 border-t border-amber-300 px-3 py-3 font-medium md:gap-2 md:py-2">
+                    <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600 md:h-4 md:w-4" />
                     Saya sudah memeriksa peringatan di atas dan memang ingin menyimpannya
                   </label>
                 </div>
@@ -206,7 +206,8 @@ export default function AhspImportButton({ className, children }) {
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
+          {/* Menempel di bawah supaya tombol Import selalu terlihat, juga di HP */}
+          <div className="sticky -bottom-5 z-20 -mx-5 -mb-5 flex justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3">
             <button type="button" onClick={() => setOpen(false)} className={buttonClass.secondary}>
               Batal
             </button>

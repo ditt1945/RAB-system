@@ -1,6 +1,6 @@
 // Import pricelist format bebas: membaca harga dan kolom, mencocokkan dengan master, dan membuat kode baru.
 import { describe, expect, it } from 'vitest';
-import { codeGenerator, extractPricelistRows, matchPricelist, normalizeUnit, readPrice, similarity, suggestConversion } from '../src/lib/pricelist.js';
+import { codeGenerator, extractPricelistRows, looksLikeThousands, matchPricelist, normalizeUnit, readPrice, similarity, suggestConversion } from '../src/lib/pricelist.js';
 
 const MASTER = [
   { id: 1n, code: 'L.01', name: 'Pekerja Konstruksi', unit: 'OH', unitPrice: 120000, type: 'upah' },
@@ -39,10 +39,21 @@ describe('Membaca harga', () => {
     expect(price('65 000')).toBe(65000);
     expect(readPrice('Rp. 65.000,- /zak')).toMatchObject({ price: 65000, unit: 'zak' });
     expect(readPrice('Rp 120.000 per kaleng')).toMatchObject({ price: 120000, unit: 'kaleng' });
+    expect(readPrice("15.000/m'")).toMatchObject({ price: 15000, unit: "m'" });
+    expect(readPrice('Rp 65.000 /zak 50kg')).toMatchObject({ price: 65000, unit: 'zak 50kg' });
+    expect(price('65.000 + PPN')).toBe(65000);
+    expect(price('65.000++')).toBe(65000);
+    expect(price('65.000 nego')).toBe(65000);
+    expect(price('mulai 65.000')).toBe(65000);
+    expect(price('65 ribu rupiah')).toBe(65000);
+    expect(price('65.000 IDR')).toBe(65000);
   });
 
   it('harga yang tidak bisa dipakai dijelaskan alasannya, bukan dibuang diam-diam', () => {
     expect(price('65.000 - 70.000')).toBe('harga berupa kisaran');
+    expect(price('65.000 s.d. 70.000')).toBe('harga berupa kisaran');
+    expect(price('1/2')).toBe('harga tidak terbaca');
+    expect(price('3 x 65.000')).toBe('harga tidak terbaca');
     expect(price('$ 12.50')).toBe('mata uang asing');
     expect(price('USD 12')).toBe('mata uang asing');
     expect(price('call')).toBe('harga tidak terbaca');
@@ -152,6 +163,39 @@ describe('Membaca tabel pricelist format bebas', () => {
     expect(extractPricelistRows(rows, { priceChoice: 1 }).items[0].price).toBe(5000);
   });
 
+  it('kolom catatan dan harga lama tidak dianggap tabel kedua; harga lama menjadi pilihan kolom', () => {
+    const result = extractPricelistRows([
+      ['Nama Barang', 'Sat', 'Harga', 'Keterangan', 'Harga Lama'],
+      ['Pasir pasang', 'm3', 285000, 'naik per Des', 270000],
+    ]);
+    expect(result.items.map((i) => [i.name, i.price])).toEqual([['Pasir pasang', 285000]]);
+    expect(result.priceColumns).toEqual(['Harga', 'Harga Lama']);
+    // Kalau "Keterangan" satu-satunya kolom teks, dialah nama barangnya
+    expect(extractPricelistRows([['No', 'Keterangan', 'Harga'], [1, 'Pasir pasang', 285000]]).items[0].name).toBe('Pasir pasang');
+  });
+
+  it('merek dan ukuran di kolom terpisah digabung ke nama barang', () => {
+    const { items } = extractPricelistRows([
+      ['No', 'Nama Barang', 'Merk', 'Ukuran', 'Satuan', 'Harga'],
+      [1, 'Besi beton polos', 'KS', '10 mm', 'kg', 14500],
+      [2, 'Besi beton polos', 'KS', '12 mm', 'kg', 15500],
+      [3, 'Semen Tiga Roda', 'Tiga Roda', '', 'zak', 65000],
+    ]);
+    expect(items.map((i) => i.name)).toEqual(['Besi beton polos KS 10 mm', 'Besi beton polos KS 12 mm', 'Semen Tiga Roda']);
+  });
+
+  it('judul kolom yang menyebut ribuan ditandai, dan "Upah/Hari" dikenali sebagai kolom harga', () => {
+    expect(extractPricelistRows([['Nama Barang', 'Sat', 'Harga (Rp.000)'], ['Pasir pasang', 'm3', 285]])).toMatchObject({ thousands: true, items: [{ price: 285 }] });
+    expect(extractPricelistRows([['Nama Barang', 'Sat', 'Harga'], ['Pasir pasang', 'm3', 285000]]).thousands).toBe(false);
+    const upah = extractPricelistRows([['Jabatan', 'Upah/Hari'], ['Tukang batu', 150000]]);
+    expect([upah.uncertain, upah.unread, upah.items[0].price]).toEqual([false, [], 150000]);
+  });
+
+  it('judul kelompok yang selnya digabung tidak masuk daftar harga tak terbaca', () => {
+    const result = extractPricelistRows([['Nama Barang', 'Sat', 'Harga'], ['A. PASIR', 'A. PASIR', 'A. PASIR'], ['Pasir pasang', 'm3', 285000]]);
+    expect([result.unread, result.skipped, result.items.length]).toEqual([[], 1, 1]);
+  });
+
   it('satuan yang menempel di harga ikut terbaca kalau kolom satuan tidak ada', () => {
     const { items } = extractPricelistRows([
       ['Uraian', 'Harga'],
@@ -232,6 +276,18 @@ describe('Mencocokkan dengan master', () => {
     const rows = matchPricelist([{ code: 'm.03', name: 'Pasir beton cor', unit: 'm3', price: 320000 }, { code: 'M.03', name: 'Engsel pintu', unit: 'bh', price: 320000 }], MASTER);
     expect(rows[0]).toMatchObject({ resourceId: '4', score: 1 });
     expect(rows[1].resourceId).toBeNull();
+  });
+
+  it('kode yang menunjuk barang lain padahal namanya persis cocok: ikut nama, ditandai, tidak dicentang', () => {
+    const rows = matchPricelist([{ code: 'M.03', name: 'Pasir pasang', unit: 'm3', price: 285000 }, { code: 'M.02', name: 'Pasir beton', unit: 'm3', price: 315000 }], MASTER);
+    expect(rows.map((r) => [r.resourceId, r.selected, r.codeConflict?.code])).toEqual([['3', false, 'M.03'], ['4', false, 'M.02']]);
+  });
+
+  it('banyak harga sekitar seperseribu harga master berarti file ditulis dalam ribuan', () => {
+    const ribuan = matchPricelist([{ name: 'Pasir pasang', unit: 'm3', price: 285 }, { name: 'Tukang batu', unit: 'OH', price: 150 }, { name: 'Engsel', unit: 'bh', price: 35 }], MASTER);
+    expect(looksLikeThousands(ribuan, MASTER)).toBe(true);
+    const normal = matchPricelist([{ name: 'Pasir pasang', unit: 'm3', price: 285000 }, { name: 'Tukang batu', unit: 'OH', price: 150000 }], MASTER);
+    expect(looksLikeThousands(normal, MASTER)).toBe(false);
   });
 
   it('saran kode dari AI ditawarkan tetapi tidak dicentang, dan diabaikan kalau kodenya tidak ada', () => {

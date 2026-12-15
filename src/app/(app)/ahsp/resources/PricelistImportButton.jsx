@@ -27,6 +27,21 @@ async function upload(file, priceChoice, signal) {
   }
 }
 
+/**
+ * Centang otomatis di sisi layar, dengan aturan yang sama seperti server: dipakai setelah semua harga dikalikan 1.000.
+ * Hanya pasangan yang namanya nyaris sama, satuannya sama, harganya wajar, dan tidak bertanda yang dicentang.
+ */
+function autoSelect(rows, byId) {
+  const taken = new Set();
+  return rows.map((r) => {
+    const master = Number(byId.get(r.resourceId)?.unitPrice ?? 0);
+    const ratio = master > 0 ? r.price / master : 1;
+    const safe = r.resourceId && r.score >= 0.9 && !r.unitDiffers && !r.ambiguous && !r.duplicate && !r.codeConflict && r.price !== master && ratio <= 3 && ratio >= 1 / 3 && !taken.has(r.resourceId);
+    if (safe) taken.add(r.resourceId);
+    return { ...r, selected: Boolean(safe) };
+  });
+}
+
 /** Peringatan per baris. Baris yang punya peringatan tidak pernah dicentang otomatis. */
 function Warning({ children }) {
   return (
@@ -52,6 +67,7 @@ export default function PricelistImportButton({ resources, className, disabled, 
   const [file, setFile] = useState(null);
   const [info, setInfo] = useState(null); // ringkasan hasil baca
   const [rows, setRows] = useState([]);
+  const [multiplied, setMultiplied] = useState(false); // harga sudah dikalikan 1.000
   const request = useRef(null);
 
   const byId = useMemo(() => new Map(resources.map((r) => [r.id, r])), [resources]);
@@ -69,6 +85,19 @@ export default function PricelistImportButton({ resources, className, disabled, 
     setError(null);
     setInfo(null);
     setRows([]);
+    setMultiplied(false);
+  };
+
+  // Pricelist yang ditulis dalam ribuan (285 = Rp 285.000): kalikan semua, lalu centang ulang yang aman
+  const multiplyThousand = () => {
+    setError(null);
+    setMultiplied(true);
+    setRows((list) =>
+      autoSelect(
+        list.map((r) => ({ ...r, price: Math.round(Number(r.price) * 1000 * 100) / 100, original: Math.round(r.original * 1000 * 100) / 100, conversion: r.conversion && { ...r.conversion, price: r.conversion.price * 1000 } })),
+        byId,
+      ),
+    );
   };
 
   const read = async (chosen, priceChoice = 0) => {
@@ -125,6 +154,7 @@ export default function PricelistImportButton({ resources, className, disabled, 
   };
 
   const notices = info && [
+    info.thousands && multiplied && 'Semua harga sudah dikalikan 1.000. Periksa beberapa baris sebelum menyimpan.',
     info.uncertain &&
       'File ini tidak punya judul kolom, jadi kolom nama dan harga ditebak dari isinya. Tidak ada baris yang dicentang otomatis; periksa harganya sebelum mencentang.',
     info.rowsNotRead > 0 && `File terlalu panjang: ${info.rowsNotRead.toLocaleString('id-ID')} baris setelah baris ke-5.000 tidak dibaca. Pecah filenya menjadi beberapa bagian.`,
@@ -209,6 +239,17 @@ export default function PricelistImportButton({ resources, className, disabled, 
                 </label>
               )}
 
+              {info.thousands && !multiplied && (
+                <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <span className="flex-1 basis-64 font-medium">
+                    Harga di file ini tampaknya ditulis dalam ribuan rupiah (misalnya 285 untuk Rp 285.000), jadi belum ada baris yang dicentang.
+                  </span>
+                  <button type="button" onClick={multiplyThousand} className={buttonClass.secondary}>
+                    Kalikan semua harga × 1.000
+                  </button>
+                </div>
+              )}
+
               {notices.length > 0 && (
                 <ul className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
                   {notices.map((notice) => (
@@ -240,10 +281,11 @@ export default function PricelistImportButton({ resources, className, disabled, 
                 </details>
               )}
 
+              {/* HP: tiap baris menjadi kartu bertumpuk. Laptop: tabel dengan area gulir sendiri. */}
               {rows.length > 0 && (
-                <div className="-mx-5 max-h-[44dvh] overflow-auto border-y border-slate-200">
-                  <table className="w-full min-w-[860px] text-sm">
-                    <thead className="sticky top-0 z-10 bg-navy-50 text-left text-xs font-semibold uppercase tracking-wide text-navy-800">
+                <div className="-mx-5 border-y border-slate-200 md:max-h-[44dvh] md:overflow-auto">
+                  <table className="block w-full text-sm md:table md:min-w-[860px]">
+                    <thead className="sticky top-0 z-10 hidden bg-navy-50 text-left text-xs font-semibold uppercase tracking-wide text-navy-800 md:table-header-group">
                       <tr>
                         <th className="w-10 px-3 py-2">
                           <span className="sr-only">Simpan</span>
@@ -254,7 +296,7 @@ export default function PricelistImportButton({ resources, className, disabled, 
                         <th className="w-36 px-3 py-2 text-right">Harga sekarang</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="block divide-y divide-slate-200 md:table-row-group md:divide-slate-100">
                       {rows.map((r) => {
                         const target = r.target === NEW ? null : byId.get(r.target);
                         const asSuggested = r.target === r.suggested && Number(r.price) === r.original;
@@ -263,19 +305,31 @@ export default function PricelistImportButton({ resources, className, disabled, 
                         const ratio = target && master > 0 && Number(r.price) > 0 ? Number(r.price) / master : 1;
                         const jump = ratio > 3 || ratio < 1 / 3;
                         return (
-                          <tr key={r.key} className={r.selected ? 'bg-brand-50/40' : ''}>
-                            <td className="px-3 py-2 align-top">
-                              <input
-                                type="checkbox"
-                                checked={r.selected}
-                                onChange={(e) => patch(r.key, { selected: e.target.checked })}
-                                className="mt-1.5 h-4 w-4 accent-brand-600"
-                                aria-label={`Simpan ${r.name}`}
-                              />
+                          <tr key={r.key} className={`relative block py-2 pl-12 pr-4 md:table-row md:p-0 ${r.selected ? 'bg-brand-50/40' : ''}`}>
+                            <td className="absolute left-0 top-0 md:static md:px-3 md:py-2 md:align-top">
+                              {/* HP: area sentuh 48 px di sekeliling kotak centang */}
+                              <label className="flex h-12 w-12 items-start justify-center pt-3 md:block md:h-auto md:w-auto md:p-0">
+                                <input
+                                  type="checkbox"
+                                  checked={r.selected}
+                                  onChange={(e) => patch(r.key, { selected: e.target.checked })}
+                                  className="h-5 w-5 accent-brand-600 md:mt-1.5 md:h-4 md:w-4"
+                                  aria-label={`Simpan ${r.name}`}
+                                />
+                              </label>
                             </td>
-                            <td className="px-2 py-2 align-top">
+                            <td className="block py-1 md:table-cell md:px-2 md:py-2 md:align-top">
                               <p className="text-slate-900">{r.name}</p>
-                              <p className="text-xs text-slate-500">{r.unit ? `per ${r.unit}` : 'satuan tidak tertulis'}</p>
+                              <p className="text-xs text-slate-500">
+                                {r.unit ? `per ${r.unit}` : 'satuan tidak tertulis'}
+                                {r.sheet ? ` · sheet ${r.sheet}` : ''}
+                              </p>
+                              {r.codeConflict && r.target === r.suggested && (
+                                <Warning>
+                                  Kode di file ({r.codeConflict.code}) milik &ldquo;{r.codeConflict.name}&rdquo;, tetapi namanya cocok dengan barang lain. Dipasangkan menurut nama; pastikan mana yang
+                                  benar.
+                                </Warning>
+                              )}
                               {asSuggested && r.unitDiffers && target && (
                                 <Warning>
                                   Satuan beda: pricelist per {r.unit}, master per {target.unit}.{' '}
@@ -283,7 +337,7 @@ export default function PricelistImportButton({ resources, className, disabled, 
                                     <button
                                       type="button"
                                       onClick={() => patch(r.key, { price: r.conversion.price })}
-                                      className="font-semibold underline underline-offset-2"
+                                      className="inline-block py-2 text-left font-semibold underline underline-offset-2 md:py-0"
                                     >
                                       Pakai {rupiah(r.conversion.price)} per {target.unit} (harga ÷ {r.conversion.factor.toLocaleString('id-ID')})
                                     </button>
@@ -300,10 +354,10 @@ export default function PricelistImportButton({ resources, className, disabled, 
                               {r.ambiguous && Number(r.price) === r.original && <Warning>Angka di file bisa dibaca dua cara (ribuan atau desimal). Pastikan harganya benar.</Warning>}
                               {r.duplicate && r.target === r.suggested && <Warning>Barang ini muncul lebih dari sekali di pricelist dengan harga berbeda. Pilih satu.</Warning>}
                             </td>
-                            <td className="px-2 py-2 align-top">
+                            <td className="block py-1 md:table-cell md:px-2 md:py-2 md:align-top">
                               <MoneyInput value={r.price} onChange={(v) => patch(r.key, { price: v })} aria-label={`Harga ${r.name}`} />
                             </td>
-                            <td className="space-y-1 px-2 py-2 align-top">
+                            <td className="block space-y-1 py-1 md:table-cell md:px-2 md:py-2 md:align-top">
                               <select className={inputClass} value={r.target} onChange={(e) => patch(r.key, { target: e.target.value })} aria-label={`Pasangan master untuk ${r.name}`}>
                                 <option value={NEW}>+ Tambah sebagai barang baru</option>
                                 {TYPES.map((type) => (
@@ -331,10 +385,13 @@ export default function PricelistImportButton({ resources, className, disabled, 
                                 </div>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right align-top tabular-nums">
+                            <td className="flex flex-wrap items-baseline gap-x-2 py-1 tabular-nums md:table-cell md:px-3 md:py-2 md:text-right md:align-top">
                               {target ? (
                                 <>
-                                  <p className="text-slate-900">{rupiah(target.unitPrice)}</p>
+                                  <p className="text-slate-900">
+                                    <span className="text-xs text-slate-500 md:hidden">Harga sekarang </span>
+                                    {rupiah(target.unitPrice)}
+                                  </p>
                                   <p className={`text-xs ${diff === 0 ? 'text-slate-500' : diff > 0 ? 'text-red-700' : 'text-emerald-700'}`}>
                                     {diff === 0 ? 'harga sama' : `${diff > 0 ? 'naik' : 'turun'} ${rupiah(Math.abs(diff))}`}
                                   </p>
@@ -357,7 +414,8 @@ export default function PricelistImportButton({ resources, className, disabled, 
             </>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          {/* Menempel di bawah supaya tombol Simpan selalu terlihat, juga di HP */}
+          <div className="sticky -bottom-5 z-20 -mx-5 -mb-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-5 py-3">
             <p className="text-sm text-slate-700" role="status">
               {info && (problem ?? `${updates.length} harga diperbarui, ${creates.length} barang baru`)}
             </p>

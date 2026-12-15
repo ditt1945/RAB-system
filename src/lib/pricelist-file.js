@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { cellValue } from '@/lib/excel-cell';
 import { extractPricelistFromPdf } from '@/lib/ai/gemini';
 import { roundMoney } from '@/lib/calculations/rab';
-import { codeGenerator, extractPricelistRows, matchPricelist, MAX_PRICELIST_ITEMS, MAX_UNREAD_SHOWN, readPrice } from '@/lib/pricelist';
+import { codeGenerator, extractPricelistRows, looksLikeThousands, matchPricelist, MAX_PRICELIST_ITEMS, MAX_UNREAD_SHOWN, readPrice } from '@/lib/pricelist';
 
 export class PricelistFileError extends Error {}
 
@@ -18,11 +18,11 @@ async function readExcel(buffer, priceChoice) {
   } catch {
     throw new PricelistFileError('File tidak bisa dibaca. Pastikan berformat Excel .xlsx (file .xls lama perlu disimpan ulang sebagai .xlsx).');
   }
-  const result = { items: [], unread: [], skipped: 0, priceColumns: [], uncertain: false, rowsNotRead: 0 };
-  for (const sheet of workbook.worksheets) {
-    if (sheet.state && sheet.state !== 'visible') continue;
+  const result = { items: [], unread: [], skipped: 0, priceColumns: [], uncertain: false, thousands: false, rowsNotRead: 0 };
+  const visible = workbook.worksheets.filter((sheet) => !sheet.state || sheet.state === 'visible');
+  for (const sheet of visible) {
     const rows = [];
-    const width = Math.min(sheet.actualColumnCount || sheet.columnCount || 0, 40);
+    const width = Math.min(sheet.columnCount || sheet.actualColumnCount || 0, 80);
     sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (rowNumber > MAX_SHEET_ROWS) {
         result.rowsNotRead += 1;
@@ -31,7 +31,7 @@ async function readExcel(buffer, priceChoice) {
       rows[rowNumber - 1] = Array.from({ length: width }, (_, i) => cellValue(row.getCell(i + 1).value));
     });
     const found = extractPricelistRows(Array.from(rows, (r) => r ?? []), { priceChoice });
-    const many = workbook.worksheets.length > 1;
+    const many = visible.length > 1;
     const label = (entry) => (many ? { ...entry, sheet: sheet.name } : entry);
     result.items.push(...found.items.map(label));
     result.unread.push(...found.unread.map(label));
@@ -39,6 +39,7 @@ async function readExcel(buffer, priceChoice) {
     if (found.items.length > 0) {
       if (result.priceColumns.length === 0) result.priceColumns = found.priceColumns;
       result.uncertain ||= found.uncertain;
+      result.thousands ||= found.thousands;
     }
   }
   return result;
@@ -47,7 +48,7 @@ async function readExcel(buffer, priceChoice) {
 /** PDF: AI menyalin teks harga apa adanya, lalu angkanya dibaca dengan aturan yang sama seperti Excel. */
 async function readPdf(buffer, resources) {
   const { items: copied, notes } = await extractPricelistFromPdf({ pdf: buffer, resources });
-  const result = { items: [], unread: [], skipped: 0, priceColumns: [], uncertain: false, rowsNotRead: 0, notes };
+  const result = { items: [], unread: [], skipped: 0, priceColumns: [], uncertain: false, thousands: notes.some((note) => /ribuan|dalam ribu|x\s*1\.?000/i.test(note)), rowsNotRead: 0, notes };
   for (const entry of copied) {
     const price = readPrice(entry.rawPrice);
     if (!price.ok) {
@@ -74,8 +75,12 @@ export async function previewPricelist({ buffer, kind, priceChoice = 0 }) {
         : 'Tidak ada baris harga yang terbaca. Pastikan ada kolom nama barang dan kolom harga, dan tabelnya disusun ke bawah (satu barang per baris).',
     );
   }
+  const shown = found.items.slice(0, MAX_PRICELIST_ITEMS);
+  // Harga yang ditulis dalam ribuan: jangan ada yang dicentang sampai pengguna memutuskan mengalikannya
+  const thousands = found.thousands || looksLikeThousands(matchPricelist(shown, resources), resources);
   return {
-    rows: matchPricelist(found.items.slice(0, MAX_PRICELIST_ITEMS), resources, { uncertain: found.uncertain }),
+    rows: matchPricelist(shown, resources, { uncertain: found.uncertain || thousands }),
+    thousands,
     skipped: found.skipped,
     unread: found.unread.slice(0, MAX_UNREAD_SHOWN),
     unreadCount: found.unread.length,
@@ -89,7 +94,20 @@ export async function previewPricelist({ buffer, kind, priceChoice = 0 }) {
 }
 
 /** Simpan hasil tinjauan dalam satu transaksi: harga diperbarui, sumber daya baru dibuat dengan kode otomatis. */
-export async function applyPricelist({ updates, creates, source }) {
+export async function applyPricelist(input) {
+  // Dua admin (atau klik ganda) yang menyimpan bersamaan bisa mendapat kode otomatis yang sama: ulangi dengan kode berikutnya
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await applyPricelistOnce(input);
+    } catch (error) {
+      if (error?.code !== 'P2002' && error?.code !== 'P2034') throw error;
+      if (attempt >= 4) throw new PricelistFileError('Master sedang diubah pengguna lain. Tunggu sebentar, lalu simpan lagi.');
+      await new Promise((resolve) => setTimeout(resolve, 80 * (attempt + 1) + Math.random() * 120));
+    }
+  }
+}
+
+async function applyPricelistOnce({ updates, creates, source }) {
   const today = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()));
   return prisma.$transaction(
     async (tx) => {

@@ -170,6 +170,10 @@ export function planAhspImport({ resourceRows = [], ahspRows = [], categories = 
       fail(AHSP_SHEET, row, `Sumber daya "${resourceCode}" dobel di AHSP ${current.code}`);
     }
     const rounded = coefficient === null ? null : Math.round(coefficient * 1e6) / 1e6;
+    // Teks "1.000" dibaca seribu (titik = ribuan). Kalau maksudnya satu, hasil hitungnya meleset seribu kali.
+    if (typeof cells[6] === 'string' && /^\d{1,3}(\.\d{3})+$/.test(text(cells[6]))) {
+      warn(AHSP_SHEET, row, `AHSP ${current.code}: koefisien "${text(cells[6])}" dibaca ${angka(coefficient, 6)} (titik dianggap pemisah ribuan). Kalau maksudnya desimal, pakai koma.`);
+    }
     if (isFormulaError(cells[6])) fail(AHSP_SHEET, row, `Sel Koefisien berisi galat rumus (${text(cells[6])})`);
     else if (text(cells[6]) === '') fail(AHSP_SHEET, row, 'Koefisien wajib diisi');
     else if (coefficient === null) fail(AHSP_SHEET, row, 'Koefisien harus angka');
@@ -193,7 +197,12 @@ export function planAhspImport({ resourceRows = [], ahspRows = [], categories = 
     const category = categoryByKey.get(key(entry.category));
     if (!entry.category) fail(AHSP_SHEET, entry.row, `Kategori AHSP ${entry.code} wajib diisi`);
     else if (!category) fail(AHSP_SHEET, entry.row, `Kategori "${entry.category}" belum ada. Buat dulu di tab Kategori, atau pakai kode/nama kategori yang ada.`);
-    const overhead = entry.overhead === '' ? 10 : number(entry.overhead);
+    // "10%" yang diketik sebagai teks diterima sebagai 10
+    const overhead = entry.overhead === '' ? 10 : number(typeof entry.overhead === 'string' ? entry.overhead.replace(/\s*%\s*$/, '') : entry.overhead);
+    // Sel berformat persen di Excel menyimpan 10% sebagai 0,1
+    if (overhead !== null && overhead > 0 && overhead < 1) {
+      warn(AHSP_SHEET, entry.row, `AHSP ${entry.code}: overhead ${angka(overhead, 2)}% sangat kecil. Kalau maksudnya ${angka(overhead * 100, 2)}% (sel berformat persen di Excel), tulis angkanya ${angka(overhead * 100, 2)} tanpa format persen.`);
+    }
     if (isFormulaError(entry.overhead)) fail(AHSP_SHEET, entry.row, `Sel Overhead % berisi galat rumus (${text(entry.overhead)})`);
     else if (overhead === null) fail(AHSP_SHEET, entry.row, 'Overhead % harus angka');
     else if (overhead < 0 || overhead > MAX_OVERHEAD) fail(AHSP_SHEET, entry.row, `Overhead % harus antara 0 dan ${MAX_OVERHEAD} (Permen PUPR 8/2023)`);
