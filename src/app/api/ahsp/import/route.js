@@ -5,6 +5,7 @@ export const runtime = 'nodejs';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_ERRORS_SHOWN = 50;
+const MAX_CHANGES_SHOWN = 200;
 
 // GET /api/ahsp/import → file Excel berisi master saat ini (template import sekaligus cadangan)
 export const GET = withUser(
@@ -22,7 +23,8 @@ export const GET = withUser(
 );
 
 // POST /api/ahsp/import (multipart: file, confirm)
-// Tanpa confirm=1 file hanya diperiksa. Dengan confirm=1 dan tanpa kesalahan, semua disimpan dalam satu transaksi.
+// Tanpa confirm=1 file hanya diperiksa dan rincian perubahannya dikembalikan.
+// Dengan confirm=1 dan tanpa kesalahan, semua disimpan dalam satu transaksi. Kalau ada peringatan, perlu acknowledge=1 juga.
 export const POST = withUser(
   async (req) => {
     const form = await req.formData().catch(() => null);
@@ -39,18 +41,30 @@ export const POST = withUser(
       throw error;
     }
 
-    const body = { summary: plan.summary, errors: plan.errors.slice(0, MAX_ERRORS_SHOWN), errorCount: plan.errors.length };
+    const body = {
+      summary: plan.summary,
+      errors: plan.errors.slice(0, MAX_ERRORS_SHOWN),
+      errorCount: plan.errors.length,
+      warnings: plan.warnings.slice(0, MAX_ERRORS_SHOWN),
+      warningCount: plan.warnings.length,
+      changes: plan.changes.slice(0, MAX_CHANGES_SHOWN),
+      changeCount: plan.changes.length,
+    };
     if (plan.errors.length > 0) {
       return fail(`Ada ${plan.errors.length} kesalahan di file. Belum ada data yang disimpan.`, 422, body);
     }
     if (form.get('confirm') !== '1') return ok({ ...body, applied: false });
+    if (plan.changes.length === 0) return fail('Isi file sama dengan master, tidak ada yang perlu disimpan.', 422, body);
+    if (plan.warnings.length > 0 && form.get('acknowledge') !== '1') {
+      return fail(`Ada ${plan.warnings.length} peringatan yang perlu diperiksa dulu sebelum disimpan.`, 422, body);
+    }
 
     await applyAhspImport(plan);
     const { resourceCreate, resourceUpdate, ahspCreate, ahspUpdate } = plan.summary;
     return ok({
       ...body,
       applied: true,
-      message: `Import selesai: ${resourceCreate + resourceUpdate} sumber daya dan ${ahspCreate + ahspUpdate} AHSP tersimpan.`,
+      message: `Import selesai: ${resourceCreate + resourceUpdate} sumber daya dan ${ahspCreate + ahspUpdate} AHSP ditambah atau diperbarui.`,
     });
   },
   { admin: true },

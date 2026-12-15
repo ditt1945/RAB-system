@@ -23,19 +23,23 @@ export const POST = withUser(
 
     const buffer = Buffer.from(await file.arrayBuffer());
     if (kind === 'pdf') {
-      if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-') return fail('File ini bukan PDF yang valid', 422);
+      // Diperiksa sebelum memakai kuota AI: PDF asli punya penanda awal dan penanda akhir
+      const tail = buffer.subarray(Math.max(0, buffer.length - 2048)).toString('latin1');
+      if (buffer.subarray(0, 5).toString('latin1') !== '%PDF-' || !/%%EOF|startxref/.test(tail)) return fail('File ini bukan PDF yang valid, atau filenya rusak', 422);
       // PDF dibaca AI, jadi ikut batas permintaan AI: maksimal 20 per jam per pengguna
       if (!hit(`ai:${user.id}`, { limit: 20, windowMs: 60 * 60 * 1000 })) return fail('Batas permintaan AI tercapai (20 per jam). Coba lagi nanti.', 429);
     }
 
     try {
-      return ok({ kind, fileName: file.name.slice(0, 200), ...(await previewPricelist({ buffer, kind })) });
+      const priceChoice = Math.min(Math.max(Number.parseInt(form.get('priceChoice') ?? '0', 10) || 0, 0), 20);
+      return ok({ kind, fileName: file.name.slice(0, 200), ...(await previewPricelist({ buffer, kind, priceChoice })) });
     } catch (error) {
       if (error instanceof PricelistFileError) return fail(error.message, 422);
       if (error instanceof AiConfigError) return fail(error.message, 503);
       if (error instanceof AiBusyError) return fail(error.message, 503);
       if (kind === 'pdf') {
         console.error('[API pricelist] AI gagal membaca PDF:', error?.message ?? error);
+        if (error?.status === 400) return fail('PDF ini tidak bisa dibuka (rusak atau dikunci kata sandi). Coba simpan ulang PDF-nya, atau pakai versi Excel-nya.', 422);
         return fail('AI gagal membaca PDF ini. Coba lagi, atau pakai versi Excel-nya.', 502);
       }
       throw error;

@@ -167,26 +167,29 @@ export const ahspSchema = z.object({
     .refine((list) => new Set(list.map((c) => c.resourceId)).size === list.length, 'Sumber daya tidak boleh dobel'),
 });
 
-// Hasil tinjauan import pricelist: harga yang diperbarui dan sumber daya baru
+// Hasil tinjauan import pricelist: harga yang diperbarui dan sumber daya baru.
+// Harga 0 ditolak di sini (beda dengan form manual): pricelist yang menolkan harga hampir pasti salah baca.
+const pricelistPrice = rupiah('Harga').refine((v) => v > 0, 'Harga harus lebih dari 0');
 export const pricelistApplySchema = z
   .object({
     source: optionalText(255),
     updates: z
-      .array(z.object({ resourceId: idString, unitPrice: rupiah('Harga') }))
-      .max(500)
+      .array(z.object({ resourceId: idString, unitPrice: pricelistPrice }))
+      .max(500, 'Maksimal 500 baris per import')
       .default([])
       .refine((list) => new Set(list.map((u) => u.resourceId)).size === list.length, 'Satu sumber daya dipilih untuk lebih dari satu baris pricelist'),
     creates: z
       .array(
         z.object({
-          name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(255),
+          name: z.string().trim().min(2, 'Nama minimal 2 karakter').max(255, 'Nama maksimal 255 karakter'),
           type: z.enum(['upah', 'bahan', 'alat'], { message: 'Jenis harus upah, bahan, atau alat' }),
-          unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50),
-          unitPrice: rupiah('Harga'),
+          unit: z.string().trim().min(1, 'Satuan wajib diisi').max(50, 'Satuan maksimal 50 karakter'),
+          unitPrice: pricelistPrice,
         }),
       )
-      .max(500)
-      .default([]),
+      .max(500, 'Maksimal 500 baris per import')
+      .default([])
+      .refine((list) => new Set(list.map((c) => c.name.toLowerCase())).size === list.length, 'Ada barang baru dengan nama yang sama. Centang salah satunya saja.'),
   })
   .refine((v) => v.updates.length + v.creates.length > 0, 'Pilih minimal satu baris');
 

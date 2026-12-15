@@ -1,128 +1,229 @@
 // Import pricelist kontraktor/toko (format bebas) ke master harga upah, bahan, alat.
 // Fungsi di file ini murni (tanpa database, Excel, atau AI) supaya mudah diuji:
-// 1) menemukan kolom nama/satuan/harga di tabel yang formatnya tidak kita atur,
-// 2) mencocokkan tiap baris dengan sumber daya di master,
-// 3) membuat kode untuk sumber daya baru.
+// 1) membaca harga yang ditulis dengan berbagai gaya,
+// 2) menemukan kolom nama/satuan/harga di tabel yang formatnya tidak kita atur,
+// 3) mencocokkan tiap baris dengan sumber daya di master, dengan pengaman sebelum dicentang otomatis,
+// 4) membuat kode untuk sumber daya baru.
 import { parseAngka } from '@/lib/format';
 import { LIMITS, roundMoney } from '@/lib/calculations/rab';
 
 export const MAX_PRICELIST_ITEMS = 500;
+export const MAX_UNREAD_SHOWN = 50;
 /** Skor minimal supaya sebuah sumber daya ditawarkan sebagai pasangan. */
 export const SUGGEST_SCORE = 0.45;
-/** Skor minimal supaya pasangan langsung dicentang tanpa perlu ditinjau satu per satu. */
-export const CONFIDENT_SCORE = 0.75;
+/** Skor minimal supaya pasangan langsung dicentang: namanya harus (nyaris) sama, bukan sekadar mirip. */
+export const CONFIDENT_SCORE = 0.9;
+/** Harga yang naik/turun lebih dari sekian kali dari harga master dianggap janggal (salah kolom, salah satuan, salah baca ribuan). */
+export const PRICE_JUMP = 3;
 
 const text = (value) => (value == null ? '' : String(value).replace(/\s+/g, ' ').trim());
 
-// Judul kolom yang umum dipakai di pricelist toko bangunan / kontraktor
-const HEADER = {
-  price: /harga|price|tarif|\brp\b|\bhrg\b/,
-  unit: /^(sat|satuan|unit|uom)\b/,
-  code: /kode|code|sku|part ?no/,
-  name: /nama|uraian|barang|material|bahan|item|deskripsi|description|produk|product|keterangan|pekerja|jabatan/,
-};
+// ── Membaca harga ─────────────────────────────────────────────────────
+const MULTIPLIER = { rb: 1e3, ribu: 1e3, k: 1e3, jt: 1e6, juta: 1e6, miliar: 1e9, milyar: 1e9 };
 
 /**
- * Harga dari sel pricelist → { price, unit } atau null.
- * Menerima angka, "Rp 65.000", "65,000" (ribuan gaya Inggris), "65.000,-", dan "65.000/sak" (satuan ikut terbaca).
+ * Baca satu sel harga.
+ * @returns {{ ok: true, price: number, unit: string, ambiguous: boolean } | { ok: false, empty: boolean, reason: string }}
+ * `ambiguous` = angkanya bisa dibaca dua cara ("1,500" = 1.500 atau 1,5), jadi perlu dilihat manusia.
  */
-export function parsePrice(value) {
-  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? { price: value, unit: '' } : null;
+export function readPrice(value) {
+  const bad = (reason) => ({ ok: false, empty: false, reason });
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return bad('bukan angka');
+    if (value <= 0) return bad('harga nol atau negatif');
+    return value > LIMITS.price ? bad('harga terlalu besar') : { ok: true, price: value, unit: '', ambiguous: false };
+  }
   let t = text(value).toLowerCase();
-  if (!t) return null;
+  if (!t) return { ok: false, empty: true, reason: 'tanpa harga' };
+  if (t.startsWith('#')) return bad('sel berisi galat rumus');
+  if (/^\d{4}-\d{2}-\d{2}/.test(t)) return bad('sel berisi tanggal, bukan harga');
+  if (/\$|usd|eur|sgd|€|¥|£/.test(t)) return bad('mata uang asing');
+  t = t
+    .replace(/\(.*?\)/g, ' ') // catatan dalam kurung: "(belum PPN)"
+    .replace(/\bnett?o?\b|\bfranco\b|\bloco\b/g, ' ')
+    .replace(/[.,]-+/g, '') // "65.000,-" dan "65.000.-"
+    .trim();
+  if (/^-\s*\d/.test(t)) return bad('harga nol atau negatif');
+  t = t.replace(/^[@±~+\-–\s]*(?:idr|rp)?\.?\s*/, '');
+  if (/\d\s*(?:-|–|~|s\/d|sd|sampai)\s*(?:rp\.?\s*)?\d/.test(t)) return bad('harga berupa kisaran');
+
   let unit = '';
-  const per = t.match(/^(.*\d[\d.,]*)\s*(?:\/|per\s+)\s*([a-z0-9²³]{1,10})\.?$/);
+  const per = t.match(/^(.*?\d[\d.,]*\s*[a-z]{0,6})\s*(?:\/|per\s+)\s*([a-z0-9²³]{1,10})\.?$/);
   if (per) [, t, unit] = per;
-  t = t.replace(/^(idr|rp)\.?\s*/, '').replace(/,-+$|\.-+$|,00$/, '').replace(/\s/g, '');
+
+  let multiplier = 1;
+  const suffix = t.match(/^([\d.,\s]*\d)\s*(rb|ribu|k|jt|juta|miliar|milyar)$/);
+  if (suffix) {
+    t = suffix[1];
+    multiplier = MULTIPLIER[suffix[2]];
+  }
+  t = t.replace(/\s/g, '').replace(/,00$/, '');
+  // Bisa dibaca dua cara: "1,500" (ribuan gaya Inggris atau desimal) dan "12.5" (desimal atau ribuan yang terpotong)
+  const ambiguous = multiplier === 1 && (/^\d{1,3},\d{3}$/.test(t) || /^\d+\.\d{1,2}$/.test(t));
   // "65,000" atau "1,250,000.50": koma sebagai pemisah ribuan
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) t = t.replace(/,/g, '').replace('.', ',');
-  const price = parseAngka(t);
-  return price !== null && price > 0 ? { price, unit } : null;
+  const parsed = parseAngka(t);
+  if (parsed === null) return bad('harga tidak terbaca');
+  const price = parsed * multiplier;
+  if (price <= 0) return bad('harga nol atau negatif');
+  if (price > LIMITS.price) return bad('harga terlalu besar');
+  return { ok: true, price, unit, ambiguous };
 }
 
-/** Cari baris judul dan letak kolomnya di 40 baris pertama. */
-function findHeader(rows) {
-  for (let index = 0; index < Math.min(rows.length, 40); index += 1) {
-    const columns = {};
-    rows[index].forEach((cell, col) => {
-      const label = text(cell).toLowerCase();
-      if (!label || label.length > 40) return;
-      // Urutan penting: "Harga Satuan" adalah kolom harga, bukan kolom satuan
-      for (const key of ['price', 'unit', 'code', 'name']) {
-        if (HEADER[key].test(label) && columns[key] === undefined) {
-          columns[key] = col;
-          return;
-        }
-      }
-    });
-    if (columns.name !== undefined && columns.price !== undefined) return { index, columns };
+// ── Menemukan kolom ───────────────────────────────────────────────────
+// Urutan penting: "Jumlah Harga" adalah total (bukan harga satuan), "Harga Satuan" adalah harga (bukan satuan).
+const HEADER = [
+  ['total', /^(jumlah harga|total harga|sub ?total|total|jumlah|amount|nilai)\b/],
+  ['qty', /^(qty|kuantitas|quantity|stok|stock|vol|volume|banyak|banyaknya|isi|sisa)\b/],
+  ['price', /harga|price|tarif|\brp\b|\bhrg\b/],
+  ['unit', /^(sat|satuan|unit|uom)\b/],
+  ['code', /kode|code|sku|part ?no/],
+  ['name', /nama|uraian|barang|material|bahan|item|deskripsi|description|produk|product|keterangan|pekerja|jabatan/],
+  ['no', /^(no|no\.|nomor|#)$/],
+];
+const TOTAL_ROW = /^(sub ?total|grand total|total|jumlah|ppn|pajak|diskon|discount)\b/i;
+const columnLetter = (col) => (col < 26 ? '' : String.fromCharCode(64 + Math.floor(col / 26))) + String.fromCharCode(65 + (col % 26));
+
+function classify(cell) {
+  const label = text(cell).toLowerCase();
+  if (!label || label.length > 40) return null;
+  return HEADER.find(([, pattern]) => pattern.test(label))?.[0] ?? null;
+}
+
+/**
+ * Pecah satu baris judul menjadi kelompok kolom. Dua tabel yang diletakkan berdampingan menghasilkan dua kelompok;
+ * beberapa kolom harga dalam satu kelompok (Grosir, Eceran) menjadi pilihan harga.
+ */
+function headerGroups(cells) {
+  const groups = [];
+  let current = null;
+  cells.forEach((cell, col) => {
+    const key = classify(cell);
+    if (!key) return;
+    if (!current || (['name', 'code', 'unit', 'no'].includes(key) && current[key] !== undefined)) {
+      current = { prices: [] };
+      groups.push(current);
+    }
+    if (key === 'price') current.prices.push({ col, label: text(cell) });
+    else if (current[key] === undefined) {
+      current[key] = col;
+      if (key === 'name') current.nameLabel = text(cell);
+    }
+  });
+  return groups.filter((g) => g.name !== undefined && g.prices.length > 0);
+}
+
+/** Baris kedua judul ("Grosir | Eceran" di bawah "Harga" yang digabung) → pilihan harga per sub-kolom. */
+function applySubHeader(group, below) {
+  // Sel judul yang digabung (merge) terbaca berulang: "Harga | Harga" di atas "Grosir | Eceran", dan "Nama Barang" lagi di baris kedua
+  const merged = group.prices.every((p) => p.label === group.prices[0].label);
+  const nameBelow = below ? text(below[group.name]) : '';
+  if (!below || !merged || (nameBelow && nameBelow !== group.nameLabel)) return false;
+  const [{ col, label }] = group.prices;
+  const options = [];
+  for (let c = col; c < below.length; c += 1) {
+    const sub = text(below[c]);
+    if (!sub || readPrice(below[c]).ok || (c !== col && classify(below[c]) && classify(below[c]) !== 'price')) break;
+    options.push({ col: c, label: sub.toLowerCase().includes(label.toLowerCase()) ? sub : `${label} ${sub}` });
   }
-  return null;
+  if (options.length < 2) {
+    // Bukan judul dua baris: kolom "Harga" kembar tanpa sub-judul dibedakan dengan huruf kolomnya
+    if (group.prices.length > 1) group.prices = group.prices.map((p) => ({ ...p, label: `${p.label} (kolom ${columnLetter(p.col)})` }));
+    return false;
+  }
+  group.prices = options;
+  return true;
 }
 
-/** Tanpa judul kolom: tebak dari isinya. Kolom teks terpanjang = nama, kolom angka terbanyak = harga, teks pendek = satuan. */
-function guessColumns(rows) {
+function collect(rows, start, groups, choice, { numericNames = true } = {}) {
+  const items = [];
+  const unread = [];
+  let skipped = 0;
+  for (let index = start; index < rows.length; index += 1) {
+    const cells = rows[index] ?? [];
+    for (const group of groups) {
+      const priceCol = (group.prices[choice] ?? group.prices[0]).col;
+      const name = text(cells[group.name]);
+      const price = readPrice(cells[priceCol]);
+      if (!name && !price.ok) continue; // baris kosong
+      // Judul kelompok ("A. SEMEN") dan baris total dilewati
+      if (name.length < 2 || TOTAL_ROW.test(name) || (!numericNames && /^[\d.,\s]+$/.test(name))) {
+        skipped += 1;
+        continue;
+      }
+      if (!price.ok) {
+        if (price.empty) skipped += 1;
+        else unread.push({ row: index + 1, name: name.slice(0, 120), raw: text(cells[priceCol]).slice(0, 60), reason: price.reason });
+        continue;
+      }
+      const ownUnit = group.unit === undefined ? '' : text(cells[group.unit]);
+      items.push({
+        row: index + 1,
+        code: group.code === undefined ? '' : text(cells[group.code]).slice(0, 20),
+        name: name.slice(0, 255),
+        unit: (ownUnit || price.unit).slice(0, 50),
+        price: roundMoney(price.price),
+        ambiguous: price.ambiguous,
+      });
+    }
+  }
+  return { items, unread, skipped };
+}
+
+/** Tanpa judul kolom: tebak dari isinya. Kalau ada lebih dari satu kolom angka, pengguna yang memilih mana harganya. */
+function guessGroups(rows) {
   const stats = [];
   for (const cells of rows.slice(0, 200)) {
-    cells.forEach((cell, col) => {
-      const s = (stats[col] ||= { words: 0, length: 0, prices: 0, short: 0 });
+    (cells ?? []).forEach((cell, col) => {
+      const s = (stats[col] ||= { col, length: 0, prices: 0, short: 0, filled: 0, sequence: true, last: null });
       const value = text(cell);
       if (!value) return;
-      const priced = parsePrice(cell);
-      if (priced && priced.price >= 100) s.prices += 1;
-      else if (/[a-z]/i.test(value)) {
+      s.filled += 1;
+      const price = readPrice(cell);
+      if (price.ok && !/[a-z]/i.test(value.replace(/rp|idr|rb|ribu|jt|juta/gi, ''))) {
+        s.prices += 1;
+        if (s.last !== null && price.price !== s.last + 1) s.sequence = false;
+        s.last = price.price;
+      } else if (/[a-z]/i.test(value)) {
         if (value.length <= 6) s.short += 1;
-        else {
-          s.words += 1;
-          s.length += value.length;
-        }
+        else s.length += value.length;
       }
     });
   }
-  const best = (score, exclude = []) => {
-    let pick;
-    stats.forEach((s, col) => {
-      if (!s || exclude.includes(col) || score(s) <= 0) return;
-      if (pick === undefined || score(s) > score(stats[pick])) pick = col;
-    });
-    return pick;
-  };
-  const name = best((s) => s.length);
-  const price = best((s) => s.prices, [name]);
-  if (name === undefined || price === undefined) return null;
-  return { index: -1, columns: { name, price, unit: best((s) => s.short, [name, price]) } };
+  const columns = stats.filter(Boolean);
+  const name = [...columns].sort((a, b) => b.length - a.length)[0];
+  if (!name || name.length === 0) return null;
+  // Kolom nomor urut (1, 2, 3, …) bukan harga
+  const prices = columns.filter((s) => s.col !== name.col && s.prices >= Math.max(1, s.filled * 0.6) && !(s.sequence && s.prices > 1));
+  if (prices.length === 0) return null;
+  const unit = columns.filter((s) => s.col !== name.col && s.short > 0 && !prices.includes(s)).sort((a, b) => b.short - a.short)[0];
+  return [{ name: name.col, unit: unit?.col, prices: prices.map((s) => ({ col: s.col, label: `Kolom ${columnLetter(s.col)}` })).reverse() }];
 }
 
 /**
  * Ambil daftar harga dari tabel berformat bebas.
  * @param {any[][]} rows isi satu sheet, baris demi baris
- * @returns {{ items: Array<{ row: number, code: string, name: string, unit: string, price: number }>, skipped: number }}
+ * @param {{ priceChoice?: number }} [options] pilihan kolom harga kalau ada lebih dari satu
+ * @returns {{ items: object[], unread: object[], skipped: number, priceColumns: string[], uncertain: boolean }}
+ * `uncertain` = kolom harga ditebak tanpa judul, jadi tidak ada baris yang boleh dicentang otomatis.
  */
-export function extractPricelistRows(rows) {
-  const header = findHeader(rows) ?? guessColumns(rows);
-  if (!header) return { items: [], skipped: 0 };
-  const { columns } = header;
-  const items = [];
-  let skipped = 0;
-  rows.forEach((cells, index) => {
-    if (index <= header.index) return;
-    const name = text(cells[columns.name]);
-    const priced = parsePrice(cells[columns.price]);
-    if (!name && !priced) return; // baris kosong
-    // Judul kelompok ("A. SEMEN"), baris total, atau harga kosong: dilewati dan dihitung
-    if (name.length < 2 || !priced || priced.price > LIMITS.price || /^(sub ?total|total|jumlah)\b/i.test(name)) {
-      skipped += 1;
-      return;
-    }
-    items.push({
-      row: index + 1,
-      code: columns.code === undefined ? '' : text(cells[columns.code]).slice(0, 20),
-      name: name.slice(0, 255),
-      unit: (columns.unit === undefined ? '' : text(cells[columns.unit]) || priced.unit).slice(0, 50) || priced.unit,
-      price: roundMoney(priced.price),
-    });
-  });
-  return { items, skipped };
+export function extractPricelistRows(rows, { priceChoice = 0 } = {}) {
+  // Baris judul pertama yang benar-benar diikuti data. Baris seperti "Daftar Harga | Material Bangunan" tidak dihitung.
+  let unreadable = null; // judul kolom ketemu tetapi tak satu pun harganya terbaca: dipakai kalau tidak ada yang lebih baik
+  for (let index = 0; index < Math.min(rows.length, 40); index += 1) {
+    const groups = headerGroups(rows[index] ?? []);
+    if (groups.length === 0) continue;
+    const hasSub = groups.map((group) => applySubHeader(group, rows[index + 1])).some(Boolean);
+    const found = { ...collect(rows, index + (hasSub ? 2 : 1), groups, priceChoice), priceColumns: groups[0].prices.length > 1 ? groups[0].prices.map((p) => p.label) : [], uncertain: false };
+    if (found.items.length > 0) return found;
+    if (found.unread.length > 0) unreadable ??= found;
+  }
+  const guessed = guessGroups(rows);
+  if (guessed) {
+    const found = collect(rows, 0, guessed, priceChoice, { numericNames: false });
+    if (found.items.length > 0) return { ...found, priceColumns: guessed[0].prices.length > 1 ? guessed[0].prices.map((p) => p.label) : [], uncertain: true };
+  }
+  return unreadable ?? { items: [], unread: [], skipped: 0, priceColumns: [], uncertain: false };
 }
 
 // ── Pencocokan dengan master ──────────────────────────────────────────
@@ -132,11 +233,11 @@ const UNIT_ALIASES = [
   ['m3', 'm³', 'kubik', 'meter kubik'],
   ['m2', 'm²', 'meter persegi'],
   ['m', "m'", 'm1', 'meter', 'mtr'],
-  ['sak', 'zak', 'sack'],
+  ['sak', 'zak', 'sack', 'bag'],
   ['batang', 'btg'],
   ['lembar', 'lbr', 'lb'],
   ['liter', 'ltr', 'lt', 'l'],
-  ['oh', 'hari', 'org/hari', 'orang/hari', 'hok'],
+  ['oh', 'hari', 'org/hari', 'orang/hari', 'hok', 'day'],
   ['jam', 'hour'],
   ['kaleng', 'klg', 'pail', 'galon', 'gln'],
   ['dus', 'box', 'kotak'],
@@ -150,10 +251,17 @@ export function normalizeUnit(unit) {
   return UNIT_GROUP.get(key) ?? key;
 }
 
-// Kata yang tidak membedakan barang
-const NOISE = new Set(['dan', 'atau', 'untuk', 'per', 'ex', 'merk', 'merek', 'uk', 'ukuran', 'type', 'tipe', 'kw', 'the', 'di', 'isi']);
+// Kata yang tidak membedakan barang (kata sambung dan satuan ukuran; angkanya sendiri tetap dibandingkan)
+const NOISE = new Set(['dan', 'atau', 'untuk', 'per', 'ex', 'merk', 'merek', 'uk', 'ukuran', 'type', 'tipe', 'kw', 'the', 'di', 'isi', 'x', 'cm', 'mm', 'kg', 'gr', 'm', 'inch']);
+// Singkatan dan istilah Inggris yang umum di pricelist
+const WORD_ALIAS = {
+  smn: 'semen', cement: 'semen', psr: 'pasir', sand: 'pasir', tk: 'tukang', tkg: 'tukang', mason: 'tukang', krmk: 'keramik', tile: 'keramik', tiles: 'keramik',
+  brick: 'bata', bricks: 'bata', nail: 'paku', nails: 'paku', paint: 'cat', worker: 'pekerja', labor: 'pekerja', labour: 'pekerja', kuli: 'pekerja', kenek: 'pekerja',
+  steel: 'besi', rebar: 'besi', plywood: 'triplek', multiplek: 'triplek', wood: 'kayu', timber: 'kayu', foreman: 'mandor', gravel: 'kerikil', split: 'kerikil', stone: 'batu',
+  molen: 'mixer',
+};
 
-/** "Semen Portland (PC) 50kg" → ["semen","portland","pc","50","kg"] */
+/** "Smn Portland (PC) 50kg" → ["semen","portland","pc","50"] */
 export function tokenize(name) {
   return text(name)
     .toLowerCase()
@@ -162,53 +270,102 @@ export function tokenize(name) {
     .replace(/([a-z])(\d)/g, '$1 $2')
     .replace(/[^a-z0-9_]+/g, ' ')
     .split(' ')
+    .map((token) => WORD_ALIAS[token] ?? token)
     .filter((token) => token && !NOISE.has(token));
 }
 
-/** Kemiripan dua nama (0..1): porsi kata yang sama, dengan kata pertama (jenis barang) berbobot lebih. */
+/** Sama, salah satunya awalan yang lain, atau beda satu huruf (salah ketik: "lntai" ~ "lantai"). Hanya untuk kata yang cukup panjang. */
+function nearlySame(a, b) {
+  if (a === b) return true;
+  if (/\d/.test(a) || /\d/.test(b) || Math.min(a.length, b.length) < 5) return false;
+  if (a.startsWith(b) || b.startsWith(a)) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let [i, j, edits] = [0, 0, 0];
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1;
+      j += 1;
+      continue;
+    }
+    edits += 1;
+    if (edits > 1) return false;
+    if (a.length > b.length) i += 1;
+    else if (b.length > a.length) j += 1;
+    else {
+      i += 1;
+      j += 1;
+    }
+  }
+  return true;
+}
+
+/** Kemiripan dua nama (0..1): porsi kata yang sama; kata pertama (jenis barang) dan angka ukuran harus cocok. */
 export function similarity(a, b) {
-  const [ta, tb] = [tokenize(a), tokenize(b)];
+  const [ta, tb] = [[...new Set(tokenize(a))], [...new Set(tokenize(b))]];
   if (ta.length === 0 || tb.length === 0) return 0;
-  const setB = new Set(tb);
-  const same = (token) => setB.has(token) || (token.length >= 4 && tb.some((other) => other.length >= 4 && (other.startsWith(token) || token.startsWith(other))));
-  const setA = new Set(ta);
-  const shared = [...setA].filter(same).length;
+  const shared = ta.filter((token) => tb.some((other) => nearlySame(token, other))).length;
   if (shared === 0) return 0;
-  const dice = (2 * shared) / (setA.size + setB.size);
-  // Barang yang jenisnya beda ("Semen" vs "Pasir") tidak boleh dianggap mirip hanya karena ukurannya sama
-  const headMatch = same(ta[0]) || setA.has(tb[0]);
-  const sameNumbers = tb.filter((t) => /^\d/.test(t)).every((t) => ta.includes(t)) && ta.filter((t) => /^\d/.test(t)).every((t) => tb.includes(t));
-  let score = dice * (headMatch ? 1 : 0.5);
-  if (!sameNumbers) score *= 0.8; // "Besi 10 mm" bukan "Besi 12 mm"
+  let score = (2 * shared) / (ta.length + tb.length);
+  // Semua kata di pricelist ada di nama master ("Paku" ⊂ "Paku Usuk 5 cm - 10 cm"): layak ditawarkan, belum tentu sama
+  if (shared === ta.length) score = Math.max(score, 0.6);
+  // Kata pertama menentukan jenis barang: "Batu bata" bukan "Tukang Batu"
+  if (!nearlySame(ta[0], tb[0])) score *= 0.6;
+  const numbers = (tokens) => tokens.filter((t) => /^\d/.test(t)).sort().join(' ');
+  if (numbers(ta) !== numbers(tb)) score *= 0.8; // "Besi 10 mm" bukan "Besi 12 mm"
   return Math.min(1, Math.round(score * 100) / 100);
 }
 
 /**
- * Pasangkan tiap baris pricelist dengan sumber daya master.
- * `selected` hanya true kalau pasangannya meyakinkan DAN satuannya sama, dan satu sumber daya hanya dicentang sekali
- * (pricelist sering memuat beberapa merek untuk barang yang sama).
- *
- * @param {Array<{ name: string, unit: string, price: number, code?: string, aiCode?: string }>} items
- * @param {Array<{ id: any, code: string, name: string, unit: string, unitPrice: any, type: string }>} resources
+ * Kalau pricelist menjual per kemasan ("zak" berisi 50 kg) sedangkan master per isi ("kg"),
+ * tawarkan harga per satuan master. Hanya tawaran; pengguna yang memutuskan.
+ * @returns {{ factor: number, price: number } | null}
  */
-export function matchPricelist(items, resources) {
+export function suggestConversion(item, masterUnit) {
+  const target = normalizeUnit(masterUnit);
+  const sources = [item.unit, item.name].map((s) => text(s).toLowerCase());
+  for (const source of sources) {
+    for (const m of source.matchAll(/(\d+(?:[.,]\d+)?)\s*([a-z²³'][a-z0-9²³']*)/g)) {
+      const factor = Number(m[1].replace(',', '.'));
+      if (normalizeUnit(m[2]) === target && factor > 1) return { factor, price: roundMoney(item.price / factor) };
+    }
+  }
+  // "dus isi 6", "1000 bh" tanpa menyebut satuan isinya: hanya kalau master dihitung per biji
+  if (['buah', 'lembar', 'batang'].includes(target)) {
+    const m = sources[0].match(/(?:isi|@)\s*(\d+)/) ?? sources[0].match(/^(\d+)\s/);
+    if (m && Number(m[1]) > 1) return { factor: Number(m[1]), price: roundMoney(item.price / Number(m[1])) };
+  }
+  return null;
+}
+
+/**
+ * Pasangkan tiap baris pricelist dengan sumber daya master.
+ * Baris hanya dicentang otomatis kalau SEMUA pengaman lolos: nama (nyaris) sama, satuan sama, harga tidak melonjak,
+ * angkanya tidak bermakna ganda, tidak ada baris lain untuk barang yang sama, dan kolom harganya tidak ditebak.
+ *
+ * @param {Array<{ name: string, unit: string, price: number, code?: string, aiCode?: string, ambiguous?: boolean }>} items
+ * @param {Array<{ id: any, code: string, name: string, unit: string, unitPrice: any, type: string }>} resources
+ * @param {{ uncertain?: boolean }} [options]
+ */
+export function matchPricelist(items, resources, { uncertain = false } = {}) {
   const byCode = new Map(resources.map((r) => [r.code.toLowerCase(), r]));
   const matched = items.map((item, index) => {
     let best = null;
     let score = 0;
     const exact = byCode.get(text(item.code).toLowerCase()) ?? null;
     const fromAi = byCode.get(text(item.aiCode).toLowerCase()) ?? null;
-    if (exact) [best, score] = [exact, 1];
-    else {
-      for (const resource of resources) {
-        const s = similarity(item.name, resource.name);
-        if (s > score) [best, score] = [resource, s];
-      }
-      // Saran AI dipakai kalau pencocokan kata tidak yakin, tetapi tetap di bawah batas centang otomatis: tebakan AI harus ditinjau
-      if (fromAi && score < CONFIDENT_SCORE) [best, score] = [fromAi, Math.max(score, 0.7)];
+    for (const resource of resources) {
+      const s = similarity(item.name, resource.name);
+      if (s > score) [best, score] = [resource, s];
     }
+    // Kode yang sama dengan master hanya dipercaya kalau namanya juga nyambung: kode toko bisa kebetulan sama
+    if (exact && (exact === best || similarity(item.name, exact.name) >= SUGGEST_SCORE)) [best, score] = [exact, 1];
+    // Saran AI dipakai kalau pencocokan kata tidak yakin, tetapi tetap di bawah batas centang otomatis: tebakan AI harus ditinjau
+    else if (fromAi && score < CONFIDENT_SCORE) [best, score] = [fromAi, Math.max(score, 0.7)];
     if (score < SUGGEST_SCORE) best = null;
+
+    const masterPrice = best ? Number(best.unitPrice) : 0;
     const unitDiffers = Boolean(best && item.unit && normalizeUnit(item.unit) !== normalizeUnit(best.unit));
+    const ratio = masterPrice > 0 ? item.price / masterPrice : 1;
     return {
       key: index,
       row: item.row ?? null,
@@ -218,19 +375,28 @@ export function matchPricelist(items, resources) {
       resourceId: best ? String(best.id) : null,
       score: best ? score : 0,
       unitDiffers,
-      selected: Boolean(best) && score >= CONFIDENT_SCORE && !unitDiffers && Number(best.unitPrice) !== item.price,
-      samePrice: Boolean(best) && Number(best.unitPrice) === item.price,
+      conversion: unitDiffers ? suggestConversion(item, best.unit) : null,
+      priceJump: Boolean(best) && !unitDiffers && (ratio > PRICE_JUMP || ratio < 1 / PRICE_JUMP),
+      ambiguous: Boolean(item.ambiguous),
+      duplicate: false,
+      samePrice: Boolean(best) && masterPrice === item.price,
+      selected: false,
     };
   });
 
-  // Satu sumber daya hanya boleh dicentang sekali: pertahankan yang skornya tertinggi
-  const winner = new Map();
-  for (const m of matched) {
-    if (!m.selected) continue;
-    const current = winner.get(m.resourceId);
-    if (!current || m.score > current.score) winner.set(m.resourceId, m);
+  // Barang yang sama muncul beberapa kali dengan harga berbeda: tidak ada yang dipilihkan
+  const perResource = new Map();
+  for (const m of matched) if (m.resourceId && m.score >= CONFIDENT_SCORE) perResource.set(m.resourceId, [...(perResource.get(m.resourceId) ?? []), m]);
+  for (const group of perResource.values()) {
+    if (new Set(group.map((m) => m.price)).size > 1) for (const m of group) m.duplicate = true;
   }
-  for (const m of matched) if (m.selected && winner.get(m.resourceId) !== m) m.selected = false;
+  const taken = new Set();
+  for (const m of matched) {
+    const safe = m.resourceId && m.score >= CONFIDENT_SCORE && !m.unitDiffers && !m.priceJump && !m.ambiguous && !m.duplicate && !m.samePrice && !uncertain;
+    if (!safe || taken.has(m.resourceId)) continue;
+    m.selected = true;
+    taken.add(m.resourceId);
+  }
   return matched;
 }
 

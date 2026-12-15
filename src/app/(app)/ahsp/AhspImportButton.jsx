@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, FileSpreadsheet } from 'lucide-react';
+import { AlertTriangle, Download, FileSpreadsheet } from 'lucide-react';
 import { Alert, buttonClass } from '@/components/ui';
 import { Modal } from '@/components/overlay';
 import { useToast } from '@/components/toast';
@@ -11,7 +11,10 @@ import { useToast } from '@/components/toast';
 async function send(file, confirm) {
   const form = new FormData();
   form.append('file', file);
-  if (confirm) form.append('confirm', '1');
+  if (confirm) {
+    form.append('confirm', '1');
+    form.append('acknowledge', '1'); // tombol simpan baru aktif setelah peringatan dicentang
+  }
   try {
     const res = await fetch('/api/ahsp/import', { method: 'POST', body: form });
     const payload = await res.json().catch(() => ({}));
@@ -32,16 +35,19 @@ export default function AhspImportButton({ className, children }) {
   const [file, setFile] = useState(null);
   const [result, setResult] = useState(null); // hasil pemeriksaan file
   const [busy, setBusy] = useState(null); // 'check' | 'save'
+  const [acknowledged, setAcknowledged] = useState(false); // admin sudah membaca peringatan
 
   const reset = () => {
     setFile(null);
     setResult(null);
     setBusy(null);
+    setAcknowledged(false);
   };
 
   const choose = async (chosen) => {
     setFile(chosen);
     setResult(null);
+    setAcknowledged(false);
     if (!chosen) return;
     setBusy('check');
     setResult(await send(chosen, false));
@@ -61,10 +67,13 @@ export default function AhspImportButton({ className, children }) {
   const summary = result?.summary;
   const rows = summary && [
     ['Sumber daya baru', summary.resourceCreate],
-    ['Sumber daya diperbarui', summary.resourceUpdate],
+    ['Sumber daya diubah', summary.resourceUpdate],
     ['AHSP baru', summary.ahspCreate],
-    ['AHSP diperbarui (komponennya diganti)', summary.ahspUpdate],
+    ['AHSP diubah', summary.ahspUpdate],
+    ['Sama dengan master (tidak disentuh)', summary.resourceSame + summary.ahspSame],
   ];
+  const nothingToSave = result?.ok && result.changeCount === 0;
+  const needsAck = result?.ok && result.warningCount > 0;
 
   return (
     <>
@@ -88,7 +97,7 @@ export default function AhspImportButton({ className, children }) {
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
             <p>
               Unduh file master saat ini, ubah atau tambahkan baris di Excel, lalu unggah kembali. Kode yang sudah ada diperbarui, kode baru ditambahkan, dan data
-              yang tidak ada di file tidak diubah.
+              yang tidak ada di file tidak diubah. File unduhan ini juga berguna sebagai cadangan: simpan salinannya sebelum mengimport.
             </p>
             <a href="/api/ahsp/import" download className={`${buttonClass.secondary} mt-3`}>
               <Download className="h-4 w-4" /> Unduh template (master saat ini)
@@ -135,22 +144,64 @@ export default function AhspImportButton({ className, children }) {
           )}
 
           {result?.ok && rows && (
-            <div>
-              <p className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-900">
-                <FileSpreadsheet className="h-4 w-4 text-brand-600" /> File siap diimport
-              </p>
-              <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
-                {rows.map(([label, value]) => (
-                  <div key={label} className="flex items-center justify-between gap-3 px-3 py-2">
-                    <dt className="text-slate-700">{label}</dt>
-                    <dd className="font-semibold tabular-nums text-navy-900">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-              {summary.resourceUpdate + summary.ahspUpdate > 0 && (
-                <p className="mt-2 text-[13px] text-slate-600">
-                  Item RAB yang sudah ada tetap memakai harga lama sampai diperbarui lewat &ldquo;Perbarui harga dari AHSP&rdquo; di proyeknya.
+            <div className="space-y-3">
+              <div>
+                <p className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-900">
+                  <FileSpreadsheet className="h-4 w-4 text-brand-600" /> {nothingToSave ? 'Isi file sama dengan master, tidak ada yang perlu disimpan' : 'File lolos pemeriksaan'}
                 </p>
+                <dl className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+                  {rows.map(([label, value]) => (
+                    <div key={label} className="flex items-center justify-between gap-3 px-3 py-1.5">
+                      <dt className="text-slate-700">{label}</dt>
+                      <dd className="font-semibold tabular-nums text-navy-900">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+
+              {needsAck && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-900">
+                  <p className="flex items-center gap-2 px-3 pt-2 font-semibold">
+                    <AlertTriangle className="h-4 w-4 shrink-0" /> {result.warningCount} peringatan: perubahan ini sah, tetapi sering kali tidak disengaja
+                  </p>
+                  <ul className="max-h-40 space-y-1 overflow-y-auto px-3 py-2 text-[13px]">
+                    {result.warnings.map((w, i) => (
+                      <li key={i}>
+                        <span className="text-amber-800">
+                          {w.sheet} · baris {w.row}:
+                        </span>{' '}
+                        {w.message}
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="flex items-start gap-2 border-t border-amber-300 px-3 py-2 font-medium">
+                    <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+                    Saya sudah memeriksa peringatan di atas dan memang ingin menyimpannya
+                  </label>
+                </div>
+              )}
+
+              {result.changeCount > 0 && (
+                <div>
+                  <p className="mb-1.5 text-sm font-medium text-slate-900">
+                    Yang akan berubah
+                    {result.changeCount > result.changes.length ? ` (ditampilkan ${result.changes.length} dari ${result.changeCount})` : ` (${result.changeCount})`}
+                  </p>
+                  <ul className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 text-[13px]">
+                    {result.changes.map((c) => (
+                      <li key={`${c.kind}-${c.code}`} className="px-3 py-1.5">
+                        <span className={`mr-2 rounded px-1.5 py-0.5 text-xs font-medium ${c.action === 'create' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'}`}>
+                          {c.action === 'create' ? 'baru' : 'diubah'}
+                        </span>
+                        <span className="font-mono text-xs text-slate-600">{c.code}</span> <span className="text-slate-900">{c.name}</span>
+                        <span className="block text-slate-600">{c.details.join(' · ')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-[13px] text-slate-600">
+                    Item RAB yang sudah ada tetap memakai harga lama sampai diperbarui lewat &ldquo;Perbarui harga dari AHSP&rdquo; di proyeknya.
+                  </p>
+                </div>
               )}
             </div>
           )}
@@ -159,7 +210,7 @@ export default function AhspImportButton({ className, children }) {
             <button type="button" onClick={() => setOpen(false)} className={buttonClass.secondary}>
               Batal
             </button>
-            <button type="button" onClick={save} disabled={!result?.ok || busy !== null} className={buttonClass.primary}>
+            <button type="button" onClick={save} disabled={!result?.ok || nothingToSave || (needsAck && !acknowledged) || busy !== null} className={buttonClass.primary}>
               {busy === 'save' ? 'Menyimpan…' : 'Import sekarang'}
             </button>
           </div>

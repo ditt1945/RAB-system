@@ -8,7 +8,7 @@ export function cellValue(value) {
     if ('result' in value) return cellValue(value.result);
     if (Array.isArray(value.richText)) return value.richText.map((part) => part.text).join('');
     if ('text' in value) return cellValue(value.text);
-    if ('error' in value) return '';
+    if ('error' in value) return String(value.error || '#GALAT'); // "#DIV/0!", "#REF!"
     return '';
   }
   return value;

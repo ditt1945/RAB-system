@@ -43,24 +43,28 @@ export async function readAhspImport(buffer) {
 
   const [categories, existingResources, existingAhsp] = await Promise.all([
     prisma.ahspCategory.findMany({ select: { id: true, code: true, name: true } }),
-    prisma.resource.findMany({ select: { code: true } }),
-    prisma.ahsp.findMany({ select: { code: true } }),
+    prisma.resource.findMany({ select: { code: true, name: true, type: true, unit: true, unitPrice: true } }),
+    prisma.ahsp.findMany({
+      select: { code: true, name: true, unit: true, categoryId: true, overheadPercent: true, components: { select: { coefficient: true, resource: { select: { code: true } } } } },
+    }),
   ]);
   return planAhspImport({
     resourceRows: resourceRows ?? [],
     ahspRows: ahspRows ?? [],
     categories,
-    existingResourceCodes: existingResources.map((r) => r.code),
-    existingAhspCodes: existingAhsp.map((a) => a.code),
+    existingResources,
+    existingAhsp: existingAhsp.map((a) => ({ ...a, components: a.components.map((c) => ({ resourceCode: c.resource.code, coefficient: c.coefficient })) })),
   });
 }
 
 /**
  * Simpan rencana import dalam satu transaksi: semua tersimpan, atau tidak sama sekali.
  * Sumber daya dan AHSP dicocokkan dengan kodenya; komponen AHSP yang sudah ada diganti dengan isi file.
- * Data yang tidak ada di file tidak disentuh.
+ * Data yang tidak ada di file, dan baris yang isinya sama dengan master, tidak disentuh.
  */
-export async function applyAhspImport({ resources, ahsp }) {
+export async function applyAhspImport(plan) {
+  const resources = plan.resources.filter((r) => r.action !== 'same');
+  const ahsp = plan.ahsp.filter((a) => a.action !== 'same');
   await prisma.$transaction(
     async (tx) => {
       for (const { code, name, type, unit, unitPrice } of resources) {
