@@ -41,14 +41,14 @@ export default async function AhspListPage({ searchParams }) {
         description="Analisa Harga Satuan Pekerjaan: harga per satuan pekerjaan = koefisien × harga upah, bahan, dan alat, ditambah overhead & keuntungan."
         actions={
           user.isAdmin && (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
               <ImportHistoryButton className={buttonClass.secondary}>
                 <History className="h-4 w-4" /> Riwayat import
               </ImportHistoryButton>
               <AhspImportButton className={buttonClass.secondary}>
                 <FileSpreadsheet className="h-4 w-4" /> Import Excel
               </AhspImportButton>
-              <AhspDialogButton categories={serialize(categories)} resources={serialize(resources)} className={buttonClass.primary}>
+              <AhspDialogButton categories={serialize(categories)} resources={serialize(resources)} className={`${buttonClass.primary} col-span-2`}>
                 <PlusCircle className="h-4 w-4" /> Tambah AHSP
               </AhspDialogButton>
             </div>

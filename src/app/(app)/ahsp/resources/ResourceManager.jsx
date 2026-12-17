@@ -116,16 +116,24 @@ export default function ResourceManager({ resources, canEdit }) {
 
   return (
     <Card
+      bodyClassName="px-5 pb-5 pt-0 md:pt-5"
       actions={
         canEdit && (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap">
             <ImportHistoryButton className={buttonClass.secondary}>
-              <History className="h-4 w-4" /> Riwayat import
+              <History className="h-4 w-4" />
+              <span>
+                Riwayat<span className="hidden sm:inline"> import</span>
+              </span>
             </ImportHistoryButton>
             <PricelistImportButton resources={resources} disabled={locked} className={buttonClass.secondary}>
-              <FileUp className="h-4 w-4" /> Import pricelist
+              <FileUp className="h-4 w-4" />
+              <span>
+                Import <span className="hidden sm:inline">pricelist</span>
+                <span className="sm:hidden">harga</span>
+              </span>
             </PricelistImportButton>
-            <button type="button" onClick={() => setEditing({ ...EMPTY, id: 'new' })} disabled={locked} className={buttonClass.primary}>
+            <button type="button" onClick={() => setEditing({ ...EMPTY, id: 'new' })} disabled={locked} className={`${buttonClass.primary} col-span-2`}>
               <Plus className="h-4 w-4" /> Tambah
             </button>
           </div>
@@ -135,7 +143,7 @@ export default function ResourceManager({ resources, canEdit }) {
       <div className="space-y-4">
         <Alert>{error}</Alert>
         {/* ── HP: kartu per sumber daya ── */}
-        <div className="-mx-5 divide-y divide-slate-200 border-y border-slate-200 md:hidden">
+        <div className="-mx-5 divide-y divide-slate-200 border-b border-slate-200 md:hidden">
           {editing?.id === 'new' && <EditCard editing={editing} field={field} setEditing={setEditing} onSave={save} onCancel={cancel} onKeyDown={keys} working={working} />}
           {TYPES.map((type) => (
             <section key={type}>

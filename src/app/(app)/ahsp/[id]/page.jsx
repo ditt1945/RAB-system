@@ -57,7 +57,56 @@ export default async function AhspDetailPage({ params }) {
       {ahsp.description && <p className="text-sm text-slate-600">{ahsp.description}</p>}
 
       <Card title={`Analisa untuk 1 ${ahsp.unit}`} description="Format Permen PUPR No. 8 Tahun 2023">
-        <div className="-m-5 overflow-x-auto">
+        {/* ── HP: daftar per komponen (tabel 6 kolom tidak muat) ── */}
+        <div className="-m-5 text-sm md:hidden">
+          {SECTIONS.map(([letter, type]) => {
+            const lines = price.lines.filter((l) => l.resource.type === type);
+            return (
+              <section key={type} className="border-b border-slate-200">
+                <h3 className="bg-slate-50 px-5 py-2 text-xs font-semibold uppercase text-brand-700">
+                  {letter}. {RESOURCE_TYPE_LABEL[type]}
+                </h3>
+                {lines.length === 0 ? (
+                  <p className="px-5 py-2 text-xs text-slate-500">Tidak ada</p>
+                ) : (
+                  <ul className="divide-y divide-slate-100">
+                    {lines.map((l) => (
+                      <li key={l.id.toString()} className="flex items-start justify-between gap-3 px-5 py-2.5">
+                        <div className="min-w-0">
+                          <p className="text-slate-800">{l.resource.name}</p>
+                          <p className="text-xs text-slate-500">
+                            <span className="font-mono">{l.resource.code}</span> · {angka(l.coefficient, 6)} {l.resource.unit} × {rupiah(l.resource.unitPrice)}
+                          </p>
+                        </div>
+                        <span className="shrink-0 tabular-nums text-slate-900">{rupiah(l.amount)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="flex justify-between gap-3 px-5 py-2 text-xs text-slate-600">
+                  <span>Jumlah {RESOURCE_TYPE_LABEL[type].toLowerCase()}</span>
+                  <span className="text-sm font-medium tabular-nums text-slate-900">{rupiah(price[type])}</span>
+                </div>
+              </section>
+            );
+          })}
+          <dl className="space-y-1.5 px-5 py-3 text-slate-700">
+            <div className="flex justify-between gap-3">
+              <dt>D. Jumlah (A + B + C)</dt>
+              <dd className="tabular-nums">{rupiah(price.base)}</dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt>E. Overhead & keuntungan {angka(ahsp.overheadPercent, 2)}%</dt>
+              <dd className="tabular-nums">{rupiah(price.overhead)}</dd>
+            </div>
+          </dl>
+          <div className="flex justify-between gap-3 rounded-b-xl bg-brand-50 px-5 py-3 font-semibold text-brand-700">
+            <span>F. Harga satuan (D + E)</span>
+            <span className="tabular-nums">{rupiah(price.unitPrice)}</span>
+          </div>
+        </div>
+
+        <div className="-m-5 hidden overflow-x-auto md:block">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="border-b border-slate-200 bg-navy-50 text-xs font-semibold uppercase tracking-wide text-navy-800">
               <tr>
