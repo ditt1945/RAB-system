@@ -6,7 +6,7 @@ import { api } from '@/lib/client';
 import { Alert, buttonClass, Card, Field, inputClass } from '@/components/ui';
 import LogoUpload from './LogoUpload';
 
-const EMPTY = { companyName: '', address: '', phone: '', email: '', logoUrl: '' };
+const EMPTY = { companyName: '', businessField: '', address: '', phone: '', email: '', logoUrl: '' };
 
 /** @param {{ company: object | null }} props data tersimpan (null = belum pernah diisi) */
 export default function CompanySettingsForm({ company, onDone, onCancel }) {
@@ -51,6 +51,14 @@ export default function CompanySettingsForm({ company, onDone, onCancel }) {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Nama perusahaan" required error={errors.companyName} className="sm:col-span-2">
             <input className={inputClass} value={form.companyName} onChange={set('companyName')} placeholder="CV Maju Bersama" autoComplete="organization" />
+          </Field>
+          <Field
+            label="Bidang usaha"
+            error={errors.businessField}
+            hint="Opsional. Tampil di bawah nama perusahaan pada kop."
+            className="sm:col-span-2"
+          >
+            <input className={inputClass} value={form.businessField} onChange={set('businessField')} placeholder="Kontraktor Umum · Perencanaan & Pelaksanaan Bangunan" maxLength={150} />
           </Field>
           <Field label="Alamat" required error={errors.address} className="sm:col-span-2">
             <textarea rows={3} className={inputClass} value={form.address} onChange={set('address')} placeholder="Jl. ..., kota" autoComplete="street-address" />

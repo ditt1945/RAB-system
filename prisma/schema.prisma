@@ -69,6 +69,8 @@ model CompanySettings {
   id          BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
   ownerId     BigInt   @unique @map("owner_id") @db.UnsignedBigInt
   companyName String   @map("company_name") @db.VarChar(255)
+  // Bidang usaha di bawah nama pada kop, mis. "Kontraktor Umum · Perencanaan & Pelaksanaan Bangunan"
+  businessField String? @map("business_field") @db.VarChar(150)
   address     String   @db.Text
   phone       String?  @db.VarChar(20)
   email       String?  @db.VarChar(255)

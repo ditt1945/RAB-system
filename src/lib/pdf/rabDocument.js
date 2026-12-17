@@ -33,30 +33,44 @@ export function generateRabPdfBuffer({ project, groups, summary, company, prepar
     const bottom = () => doc.page.height - MARGIN - 20;
 
     // ── Kop ────────────────────────────────────────────────────────────
+    // Kop resmi, sama dengan preview: logo | identitas di tengah halaman | penyeimbang, lalu garis ganda.
     if (company?.companyName) {
+      const LOGO_W = 96; // ±34 mm
+      const textX = left + LOGO_W;
+      const textW = TABLE_WIDTH - LOGO_W * 2;
+      doc.font('Helvetica-Bold').fontSize(16).fillColor('#000').text(company.companyName.toUpperCase(), textX, MARGIN, { align: 'center', width: textW });
+      if (company.businessField) {
+        doc.font('Helvetica-Bold').fontSize(8).fillColor('#333').text(company.businessField.toUpperCase(), textX, doc.y + 1, { align: 'center', width: textW, characterSpacing: 0.3 });
+      }
+      doc.font('Helvetica').fontSize(8.5).fillColor('#444').text(company.address, textX, doc.y + 3, { align: 'center', width: textW });
+      const contact = [company.phone && `Telp. ${company.phone}`, company.email && `Email ${company.email}`].filter(Boolean).join('  ·  ');
+      if (contact) doc.text(contact, textX, doc.y, { align: 'center', width: textW });
+      const textBottom = doc.y;
+
       if (logo) {
         try {
-          doc.image(logo, left, MARGIN - 4, { fit: [56, 44] });
+          // Logo mengikuti bentuk aslinya (lebar atau persegi), di tengah tinggi blok teks
+          doc.image(logo, left, MARGIN, { fit: [LOGO_W - 10, Math.max(40, Math.min(54, textBottom - MARGIN))], valign: 'center' });
         } catch {
           // Gambar rusak: kop tetap dibuat tanpa logo
         }
       }
-      doc.font('Helvetica-Bold').fontSize(14).text(company.companyName.toUpperCase(), left, MARGIN, { align: 'center', width: TABLE_WIDTH });
-      doc.font('Helvetica').fontSize(9).fillColor('#444');
-      const contact = [company.address, company.phone && `Telp. ${company.phone}`, company.email].filter(Boolean).join('  ·  ');
-      doc.text(contact, { align: 'center' });
-      doc.fillColor('#000');
-      doc.moveTo(left, doc.y + 4).lineTo(left + TABLE_WIDTH, doc.y + 4).lineWidth(1.2).stroke();
-      doc.moveDown(1);
+
+      const lineY = Math.max(textBottom, MARGIN + 40) + 5;
+      doc.fillColor('#000').strokeColor('#000');
+      doc.moveTo(left, lineY).lineTo(left + TABLE_WIDTH, lineY).lineWidth(2.2).stroke();
+      doc.moveTo(left, lineY + 3.6).lineTo(left + TABLE_WIDTH, lineY + 3.6).lineWidth(0.6).stroke();
+      doc.x = left;
+      doc.y = lineY + 16;
     }
 
-    doc.font('Helvetica-Bold').fontSize(13).text('RENCANA ANGGARAN BIAYA (RAB)', { align: 'center' });
-    doc.moveDown(0.6);
+    doc.font('Helvetica-Bold').fontSize(13).fillColor('#000').text('RENCANA ANGGARAN BIAYA (RAB)', left, doc.y, { align: 'center', width: TABLE_WIDTH });
+    if (project.rabNumber) doc.font('Helvetica').fontSize(9).fillColor('#444').text(`No. ${project.rabNumber}`, { align: 'center', width: TABLE_WIDTH }).fillColor('#000');
+    doc.moveDown(0.8);
 
     // ── Identitas proyek ───────────────────────────────────────────────
     doc.font('Helvetica').fontSize(9.5);
     const info = [
-      project.rabNumber && ['Nomor RAB', project.rabNumber],
       ['Pekerjaan', project.projectName],
       ['Pemilik / Klien', project.clientName],
       ['Lokasi', project.location || '-'],

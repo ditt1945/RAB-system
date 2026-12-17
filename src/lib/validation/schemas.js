@@ -70,6 +70,7 @@ export const changePasswordSchema = z.object({
 
 export const companySchema = z.object({
   companyName: z.string().trim().min(2, 'Nama perusahaan minimal 2 karakter').max(255),
+  businessField: optionalText(150),
   address: z.string().trim().min(5, 'Alamat minimal 5 karakter').max(1000),
   phone: optionalText(20),
   email: z.preprocess((v) => (v === '' ? null : v), email.nullish()),

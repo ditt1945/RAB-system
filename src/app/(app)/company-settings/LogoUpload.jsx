@@ -53,10 +53,10 @@ export default function LogoUpload({ company }) {
     <div className="sm:col-span-2">
       <p className="mb-1.5 text-sm font-medium text-slate-800">Logo perusahaan</p>
       <div className="flex flex-wrap items-center gap-4">
-        <div className="grid h-20 w-20 shrink-0 place-items-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
+        <div className="grid h-20 w-32 shrink-0 place-items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 p-2">
           {src ? (
             // eslint-disable-next-line @next/next/no-img-element -- gambar unggahan pengguna dari API sendiri
-            <img src={src} alt="Logo perusahaan" className="h-16 w-16 object-contain" />
+            <img src={src} alt="Logo perusahaan" className="max-h-16 max-w-full object-contain" />
           ) : (
             <span className="px-2 text-center text-[11px] leading-tight text-slate-500">Belum ada logo</span>
           )}
@@ -75,7 +75,7 @@ export default function LogoUpload({ company }) {
             )}
           </div>
           <p className="text-xs text-slate-600">
-            {company ? 'PNG atau JPG, maksimal 1 MB. Bentuk persegi paling pas di kop.' : 'Simpan data perusahaan dulu, lalu logo bisa diunggah.'}
+            {company ? 'PNG atau JPG, maksimal 1 MB. Logo persegi maupun melebar akan menyesuaikan di kop.' : 'Simpan data perusahaan dulu, lalu logo bisa diunggah.'}
           </p>
         </div>
         <input ref={input} type="file" accept="image/png,image/jpeg" className="hidden" onChange={pick} />

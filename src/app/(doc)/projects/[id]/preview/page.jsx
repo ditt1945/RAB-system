@@ -110,32 +110,43 @@ export default async function PreviewPage({ params, searchParams }) {
       <FitToScreen>
         <article className="mx-auto w-[210mm] min-w-[210mm] bg-white px-[12mm] py-[14mm] text-[12px] leading-snug text-slate-900 shadow-lg print:w-auto print:min-w-0 print:p-0 print:shadow-none">
           {company?.companyName && (
-            <header className="mb-4 flex items-center gap-4 border-b-2 border-slate-900 pb-2">
-              {logoSrc && (
-                // eslint-disable-next-line @next/next/no-img-element -- logo unggahan / URL dari pengguna
-                <img src={logoSrc} alt="" className="h-14 w-14 shrink-0 object-contain" />
-              )}
-              <div className="flex-1 text-center">
-                <p className="text-lg font-bold uppercase">{company.companyName}</p>
-                <p className="text-[11px] text-slate-600">{[company.address, company.phone && `Telp. ${company.phone}`, company.email].filter(Boolean).join(' · ')}</p>
+            <header className="mb-4">
+              {/* Kop resmi: logo | identitas tepat di tengah halaman | penyeimbang, lalu garis ganda tebal-tipis */}
+              <div className="grid grid-cols-[34mm_1fr_34mm] items-center pb-2">
+                <div>
+                  {logoSrc && (
+                    // eslint-disable-next-line @next/next/no-img-element -- logo unggahan / URL dari pengguna
+                    <img src={logoSrc} alt="" className="max-h-[19mm] max-w-[34mm] object-contain object-left" />
+                  )}
+                </div>
+                <div className="text-center">
+                  <p className="text-[19px] leading-tight font-extrabold tracking-wide uppercase">{company.companyName}</p>
+                  {company.businessField && <p className="mt-0.5 text-[10.5px] font-semibold tracking-wide text-slate-700 uppercase">{company.businessField}</p>}
+                  <p className="mt-1 text-[11px] text-slate-600">{company.address}</p>
+                  {(company.phone || company.email) && (
+                    <p className="text-[11px] text-slate-600">{[company.phone && `Telp. ${company.phone}`, company.email && `Email ${company.email}`].filter(Boolean).join(' · ')}</p>
+                  )}
+                </div>
+                <span aria-hidden />
               </div>
-              {logoSrc && <span className="w-14 shrink-0" aria-hidden />}
+              <div className="border-t-[3px] border-slate-900" />
+              <div className="mt-[2px] border-t border-slate-900" />
             </header>
           )}
 
-          <h1 className="mb-4 text-center text-base font-bold">RENCANA ANGGARAN BIAYA (RAB)</h1>
+          <div className="mb-4 text-center">
+            <h1 className="text-base font-bold tracking-wide">RENCANA ANGGARAN BIAYA (RAB)</h1>
+            {project.rabNumber && <p className="mt-0.5 text-[11px] text-slate-600">No. {project.rabNumber}</p>}
+          </div>
 
           <table className="mb-4">
             <tbody>
               {[
-                project.rabNumber && ['Nomor RAB', project.rabNumber],
                 ['Pekerjaan', project.projectName],
                 ['Pemilik / Klien', project.clientName],
                 ['Lokasi', project.location || '-'],
                 ['Tanggal', tanggal(new Date())],
-              ]
-                .filter(Boolean)
-                .map(([label, value]) => (
+              ].map(([label, value]) => (
                   <tr key={label}>
                     <td className="w-32 pr-2 align-top">{label}</td>
                     <td className="align-top">: {value}</td>
