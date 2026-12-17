@@ -1,7 +1,7 @@
 import { fail, parseId, withUser } from '@/lib/api';
 import { loadProjectRab } from '@/lib/rab-data';
 import { generateRabPdfBuffer } from '@/lib/pdf/rabDocument';
-import { fetchLogo } from '@/lib/pdf/logo';
+import { loadCompanyLogo } from '@/lib/pdf/logo';
 
 export const runtime = 'nodejs';
 
@@ -16,7 +16,7 @@ export const GET = withUser(async (req, { params }, user) => {
 
   const searchParams = new URL(req.url).searchParams;
   const version = searchParams.get('version') === 'client' ? 'client' : 'internal';
-  const logo = await fetchLogo(rab.company?.logoUrl);
+  const logo = await loadCompanyLogo(user.id, rab.company);
   const buffer = await generateRabPdfBuffer({
     ...rab,
     logo,

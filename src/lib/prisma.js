@@ -19,5 +19,9 @@ function createAdapter() {
   });
 }
 
-export const prisma = globalForPrisma.prisma || new PrismaClient({ adapter: createAdapter() });
+export const prisma = globalForPrisma.prisma || new PrismaClient({
+    adapter: createAdapter(),
+    // Isi file logo (sampai 1 MB) hanya diambil oleh rute logo & PDF, tidak ikut ke halaman atau API lain
+    omit: { companySettings: { logoData: true } },
+  });
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;

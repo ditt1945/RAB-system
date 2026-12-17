@@ -3,6 +3,7 @@
 // hanya PNG/JPEG, dan batas waktu 4 detik. Gagal = PDF tetap dibuat tanpa logo.
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { prisma } from '@/lib/prisma';
 
 const MAX_BYTES = 1024 * 1024;
 const LOCAL_NAME = /^(localhost|.*\.localhost|.*\.local|.*\.internal)$/i;
@@ -72,4 +73,13 @@ export async function fetchLogo(logoUrl) {
   } catch {
     return null;
   }
+}
+
+/** Logo untuk kop PDF: file yang diunggah lebih dulu, lalu URL. null = PDF dibuat tanpa logo. */
+export async function loadCompanyLogo(ownerId, company) {
+  if (company?.logoUpdatedAt && ownerId != null) {
+    const row = await prisma.companySettings.findUnique({ where: { ownerId: BigInt(ownerId) }, select: { logoData: true } });
+    if (row?.logoData) return Buffer.from(row.logoData);
+  }
+  return fetchLogo(company?.logoUrl);
 }

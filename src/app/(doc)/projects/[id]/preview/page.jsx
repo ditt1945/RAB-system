@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react';
 import { requirePageUser } from '@/lib/auth';
 import { parseId } from '@/lib/api';
 import { loadProjectRab } from '@/lib/rab-data';
+import { companyLogoSrc } from '@/lib/company-logo';
 import { angka, porsi, rupiah, tanggal, terbilang } from '@/lib/format';
 import ProjectSteps from '@/components/ProjectSteps';
 import PdfButton from '@/components/PdfButton';
@@ -28,6 +29,7 @@ export default async function PreviewPage({ params, searchParams }) {
   const rab = await loadProjectRab(parseId(id), user.id);
   if (!rab) notFound();
   const { project, groups, summary, company, preparedBy, items, materials, composition } = rab;
+  const logoSrc = companyLogoSrc(company);
   const isEmpty = items.length === 0;
   const internal = version === 'internal';
 
@@ -108,15 +110,15 @@ export default async function PreviewPage({ params, searchParams }) {
         <article className="mx-auto w-[210mm] min-w-[210mm] bg-white px-[12mm] py-[14mm] text-[12px] leading-snug text-slate-900 shadow-lg print:w-auto print:min-w-0 print:p-0 print:shadow-none">
           {company?.companyName && (
             <header className="mb-4 flex items-center gap-4 border-b-2 border-slate-900 pb-2">
-              {company.logoUrl && (
-                // eslint-disable-next-line @next/next/no-img-element -- URL logo dari pengguna
-                <img src={company.logoUrl} alt="" className="h-14 w-14 shrink-0 object-contain" />
+              {logoSrc && (
+                // eslint-disable-next-line @next/next/no-img-element -- logo unggahan / URL dari pengguna
+                <img src={logoSrc} alt="" className="h-14 w-14 shrink-0 object-contain" />
               )}
               <div className="flex-1 text-center">
                 <p className="text-lg font-bold uppercase">{company.companyName}</p>
                 <p className="text-[11px] text-slate-600">{[company.address, company.phone && `Telp. ${company.phone}`, company.email].filter(Boolean).join(' · ')}</p>
               </div>
-              {company.logoUrl && <span className="w-14 shrink-0" aria-hidden />}
+              {logoSrc && <span className="w-14 shrink-0" aria-hidden />}
             </header>
           )}
 

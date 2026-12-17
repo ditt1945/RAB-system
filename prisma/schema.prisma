@@ -73,6 +73,11 @@ model CompanySettings {
   phone       String?  @db.VarChar(20)
   email       String?  @db.VarChar(255)
   logoUrl     String?  @map("logo_url") @db.VarChar(512)
+  // Logo yang diunggah (PNG/JPG, maks. 1 MB) disimpan di database supaya kop tetap tampil tanpa internet.
+  // logoData tidak ikut di query biasa (lihat omit di src/lib/prisma.js); logoUpdatedAt = penanda ada logo + pemecah cache.
+  logoData      Bytes?    @map("logo_data") @db.MediumBlob
+  logoMime      String?   @map("logo_mime") @db.VarChar(20)
+  logoUpdatedAt DateTime? @map("logo_updated_at")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   user        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)

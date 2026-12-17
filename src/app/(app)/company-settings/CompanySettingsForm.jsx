@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/client';
 import { Alert, buttonClass, Card, Field, inputClass } from '@/components/ui';
+import LogoUpload from './LogoUpload';
 
 const EMPTY = { companyName: '', address: '', phone: '', email: '', logoUrl: '' };
 
@@ -60,10 +61,11 @@ export default function CompanySettingsForm({ company, onDone, onCancel }) {
           <Field label="Email perusahaan" error={errors.email}>
             <input type="email" className={inputClass} value={form.email} onChange={set('email')} placeholder="kantor@perusahaan.com" autoComplete="email" />
           </Field>
-          <Field label="URL logo" error={errors.logoUrl} hint="Opsional. Alamat gambar PNG/JPG yang diawali https://" className="sm:col-span-2">
+          <LogoUpload company={company} />
+          <Field label="Atau URL logo" error={errors.logoUrl} hint="Opsional, dipakai kalau belum mengunggah file. Alamat gambar PNG/JPG yang diawali https://" className="sm:col-span-2">
             <input type="url" className={inputClass} value={form.logoUrl} onChange={set('logoUrl')} placeholder="https://..." />
           </Field>
-          {form.logoUrl.startsWith('https://') && (
+          {form.logoUrl.startsWith('https://') && !company?.logoUpdatedAt && (
             <div className="sm:col-span-2">
               <p className="mb-1.5 text-xs text-slate-600">Pratinjau logo</p>
               {logoBroken ? (
