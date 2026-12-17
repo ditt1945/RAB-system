@@ -10,6 +10,7 @@ import { angka, porsi, rupiah, tanggal, terbilang } from '@/lib/format';
 import ProjectSteps from '@/components/ProjectSteps';
 import PdfButton from '@/components/PdfButton';
 import PrintButton from './PrintButton';
+import FitToScreen from './FitToScreen';
 
 export const metadata = { title: 'Preview RAB - Sistem RAB Kontraktor' };
 
@@ -105,8 +106,8 @@ export default async function PreviewPage({ params, searchParams }) {
         )}
       </div>
 
-      {/* Di layar sempit dokumen bisa digeser ke samping; ukuran A4 tetap terjaga */}
-      <div className="overflow-x-auto px-2 pb-10 sm:px-4 print:overflow-visible print:p-0">
+      {/* Di layar sempit dokumen diperkecil agar muat (bisa beralih ke ukuran asli); ukuran A4 & hasil cetak tetap */}
+      <FitToScreen>
         <article className="mx-auto w-[210mm] min-w-[210mm] bg-white px-[12mm] py-[14mm] text-[12px] leading-snug text-slate-900 shadow-lg print:w-auto print:min-w-0 print:p-0 print:shadow-none">
           {company?.companyName && (
             <header className="mb-4 flex items-center gap-4 border-b-2 border-slate-900 pb-2">
@@ -287,7 +288,7 @@ export default async function PreviewPage({ params, searchParams }) {
             </section>
           )}
         </article>
-      </div>
+      </FitToScreen>
     </div>
   );
 }
